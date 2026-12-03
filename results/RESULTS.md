@@ -86,7 +86,39 @@ throughput was about twice this). This is the expansion cost used in the cost mo
 
 Retrieval quality of qe1-qe3 comes from the re-runs of 01 and 02b (step 4 below).
 
-## Step 4: Re-runs of 01 and 02b with our expansions (pending)
+## Step 4: Re-runs of 01 and 02b with our expansions (2026-12-03)
+
+### 4a. Dense retrieval with every expansion (02b, run 2)
+Expanded query text = query + pseudo-document, encoded by BGE. Raw: `raw/02b_dense_results_run2.csv`,
+`raw/02b_dense_costs_run2.csv` (BGE search: 14.9 ms per query on the GPU, the same for all variants).
+
+| Pipeline | dev MRR@10 | dev nDCG@10 | DL19 nDCG@10 | DL20 nDCG@10 | DL19 R@1000 | DL20 R@1000 |
+|---|---|---|---|---|---|---|
+| BGE (no expansion) | **0.3538** | **0.4198** | 0.7016 | 0.6768 | 0.8427 | 0.8547 |
+| BGE + q2d (GPT-3.5) | 0.3283 | 0.3854 | 0.6996 | 0.6872 | 0.8757 | 0.8803 |
+| BGE + qe1 (Qwen few-shot) | 0.3200 | 0.3753 | 0.6832 | 0.6739 | 0.8369 | 0.8882 |
+| BGE + qe2 (Qwen zero-shot) | 0.3214 | 0.3730 | **0.7167** | 0.7004 | 0.8915 | 0.8694 |
+| BGE + qe3 (Qwen BM25-grounded) | 0.3049 | 0.3642 | 0.6982 | **0.7250** | 0.8670 | **0.9161** |
+
+**Findings:**
+* On MS MARCO dev (and rtrain, 1,000 queries), **every** expansion hurts BGE: MRR@10 drops by 0.025-0.05.
+* On DL19/DL20 the picture is different: qe2 is best on DL19 (+0.015), qe3 is best on DL20 (+0.048 nDCG@10,
+  +0.06 R@1000). The two benchmarks disagree. A likely reason: MS MARCO dev has about one judged passage per query
+  and BGE was trained on exactly that style of query, so any change to the query costs more than it gains there;
+  DL has many graded judgements per query, where a broader query finds more of them.
+* Our zero-shot Qwen (qe2) is as good as or better than GPT-3.5 query2doc for dense retrieval on DL.
+* Because all decisions are made on dev, a pure dev-based choice would **not** pick expansion for BGE. This makes
+  BGE + expansion a good case for the router (it may help some query types only).
+
+### 4b. BM25 with our expansions (01, run 2): needs to be run again
+The 01 re-run produced the same pipelines as run 1 (no `bm25+qe1/qe2/qe3`; `qe_n` lists only q2d), so our Qwen
+expansions were not found in that run: most likely `irp-qe` was not attached to it. Raw copies kept as
+`raw/01_*_run2.*` (results identical to run 1). To do: re-run 01 with `irp-qe` attached.
+
+Cost of the sparse runs (`raw/01_sparse_costs_run2.csv`, "ms per query" = wall time x 4 threads / queries, on
+the Kaggle CPU, includes Java start-up on small sets): BM25 ~165-300, RM3 ~245-355, BM25+q2d ~540, SPLADE++
+~1,350-1,500. Chosen settings (dev): RM3 fb_docs 5, fb_terms 10, original weight 0.7; query repeated 5 times for
+BM25+q2d (the same n the query2doc paper used).
 
 ## Step 5: Fusion and cross-encoder reranking (notebook 04, pending)
 

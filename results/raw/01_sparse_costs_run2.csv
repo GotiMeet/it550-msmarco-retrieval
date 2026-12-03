@@ -1,0 +1,17 @@
+split,pipeline,queries,ms per query
+dev,bm25,300,300.5
+rtrain,bm25,1000,191.1
+dl19,bm25,43,164.1
+dl20,bm25,54,174.0
+dev,rm3,300,263.2
+rtrain,rm3,1000,286.7
+dl19,rm3,43,243.3
+dl20,rm3,54,356.5
+dev,splade,300,1508.2
+rtrain,splade,1000,1351.6
+dl19,splade,43,1391.7
+dl20,splade,54,1388.4
+dev,bm25+q2d,300,541.5
+rtrain,bm25+q2d,1000,539.9
+dl19,bm25+q2d,43,541.3
+dl20,bm25+q2d,54,563.3

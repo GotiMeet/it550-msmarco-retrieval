@@ -144,10 +144,18 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 - CE and LoRA fine-tuning: how many train queries/pairs (decide in 04 / 03b from time per step).
 
 ## Status (update after every task)
-- [x] 00 setup/data   - [x] 01 sparse (rerun with irp-qe done)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
+- [x] 00 setup/data   - [ ] 01 sparse (rerun WITH irp-qe still needed)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
 - [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-03: Recorded re-runs (results/raw/*_run2.*, RESULTS.md step 4). 02b found qe1-3: every expansion hurts
+  BGE on dev/rtrain (MRR@10 .354 -> .305-.328) but helps on DL (qe2 DL19 .7167, qe3 DL20 .7250). 01 re-run
+  had NO qe runs (identical to run 1): irp-qe probably not attached -> re-run 01 with irp-qe. User asked for
+  Claude to access Kaggle: proposed the official Kaggle CLI with an API token the user places themselves.
+- 2026-12-03: GitHub repo GotiMeet/it550-msmarco-retrieval created (currently PUBLIC), initial commit pushed;
+  Poojan (ps-satani) added as collaborator. Wrote TEAMMATE_SETUP.md: kept local only
+  (listed in .git/info/exclude), shared with Poojan directly. Next: record 01/02b
+  re-run tables, then run 04_fusion_rerank.
 - 2026-12-03: Prepared for GitHub: added .gitignore (large data, scratch folders, caches) and README.md. User creates
   a private repo and adds teammate Poojan as collaborator. Large files stay on Kaggle.
 - 2026-12-03: Wrote HANDOVER.md for a switch to another Claude account; copied the local test scripts to tools/
@@ -209,6 +217,10 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
   per-stage notebooks, fp16 LLM, fp16 vectors. Next: write src/irlib.py and 00_setup_data.
 
 ## Working rules
+- Git/GitHub (repo GotiMeet/it550-msmarco-retrieval, branch main, shown to the professor): Claude maintains it.
+  Always ASK the user before every push or pull (say what will be pushed/pulled). Keep the repo clean: meaningful
+  commits at milestones with clear messages, no scratch/test output, no personal or local-only files
+  (local-only files go in .git/info/exclude, not .gitignore). Large data stays on Kaggle.
 - Record every result: when the user pastes a table/summary, save it verbatim in results/raw/<notebook>_<what>_run<N>.csv|json
   and add a section to results/RESULTS.md (what ran, settings, key numbers, what changed vs before, findings).
   RESULTS.md is the progression record for the professor and the report; keep it in order, never overwrite old runs.

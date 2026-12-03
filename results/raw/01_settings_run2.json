@@ -1,0 +1,8 @@
+{
+ "bm25": {"k1": 0.82, "b": 0.68},
+ "rm3": {"fb_docs": 5, "fb_terms": 10, "w": 0.7},
+ "qe_n": {"q2d": 5},
+ "depth": 1000,
+ "threads": 4,
+ "timings_s": {"load BM25 index": 89.6, "RM3 grid on dev": 186.8, "load SPLADE++ index + query encoder": 86.2}
+}

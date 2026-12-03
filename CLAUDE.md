@@ -148,9 +148,19 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 - [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-04: Created Kaggle notebook 05_combine_router_eval (GitHub import), inputs irp-base + irp-qe + 02b_dense,
+  CPU, shared with Poojan. Still to attach before running: 01_sparse (v3) and 04_fusion_rerank outputs
+  (+ Poojan's 03b and 04b if they exist). 01_sparse v3 still running (~35 min in; 4 expansion sets now).
+- 2026-12-04: Shared 03a_qe_inputs and 04_fusion_rerank with Poojan123 (Can view); 01_sparse and 02b_dense already
+  had him as editor. irp-base and irp-qe are Public datasets.
+- 2026-12-04: Re-created Kaggle notebook 03a_qe_inputs (GitHub import; inputs irp-base + 01_sparse output; CPU).
+  Version 1 ran OK in 40 s: qe_inputs.json (1.64 MB) for Poojan's 03b. 01_sparse v3 still running.
+- 2026-12-04: Imported the fixed notebooks/01_sparse.ipynb (GitHub raw link) into the shared Kaggle 01_sparse,
+  inputs irp-base + irp-qe, CPU, internet on; started committed Version #3 "Fixed code: + Qwen qe1-qe3".
+  Next: check its log lists q2d, qe1, qe2, qe3; record results; attach its output to 04 and start 04.
 - 2026-12-04: Poojan's interactive 01_sparse run errored and was stopped. Agreed team split (section above);
   wrote the hand-over prompt for Poojan's Claude. 03a notebook no longer exists on Meet's account
-  (Your Work shows 2 deleted notebooks): re-create it to produce qe_inputs.json for Poojan.
+  (Your Work shows 2 deleted notebooks): re-created, see next entry to produce qe_inputs.json for Poojan.
 - 2026-12-04: Repo public again (user's choice). Via the browser, created Kaggle notebook 04_fusion_rerank
   (imported from GitHub raw URL of notebooks/04_fusion_rerank.ipynb), attached irp-base + 02b_dense output,
   set GPU T4 x2, internet on. NOT run yet: waits for the 01_sparse output with qe runs, which Poojan is
@@ -238,6 +248,14 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
   (2) the report in report/ (sections not depending on final numbers first; results later from 05).
   Poojan's Claude edits ONLY report/; code bugs are reported to Meet, not fixed by Poojan.
 - Nobody opens or edits the other person's Kaggle notebooks (shared drafts overwrite each other).
+- Share everything with Poojan automatically: every new Kaggle notebook on Meet's account gets Poojan's account
+  (Poojan123, username satanipoojan123) as a collaborator with 'Can view' (Share -> add -> Save). Datasets
+  irp-base and irp-qe are Public, so he can attach them directly. Poojan attaches Meet's notebook outputs by
+  pasting the notebook URL into Add Input (no file transfers).
+- Talking to Poojan's Claude: Meet's Claude never contacts Poojan directly. When Poojan's side must do something,
+  Meet's Claude writes a self-contained prompt in a code block; Meet forwards it (WhatsApp) to Poojan's Claude.
+- Poojan shares his own Kaggle notebooks (03b) with Meet's account (MeetGoti_202303024, Can view), so Meet's
+  notebooks attach his outputs directly.
 
 ## Working rules
 - Git/GitHub (repo GotiMeet/it550-msmarco-retrieval, branch main, shown to the professor): Claude maintains it.

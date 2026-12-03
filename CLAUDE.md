@@ -148,6 +148,13 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 - [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-04: Poojan's 03b failed in get_peft_model: new peft rejects Kaggle's preinstalled torchao 0.10
+  (ImportError). Fix: 03b install cell now runs `%pip uninstall -y -q torchao` before installing peft.
+  Added irlib.with_retries (3 tries, 60 s apart; also retries when Pyserini returns None) around the
+  prebuilt BM25/SPLADE index downloads in 01 and 04b (HF sometimes answers 502). Reviewed
+  report/REPORT.md: all checked numbers/settings/references correct; 5 wording fixes sent to Poojan.
+  Interactive Kaggle runs keep /kaggle/working only via Save Version -> Quick Save -> Advanced ->
+  'Save output for this version when creating a Quick Save'.
 - 2026-12-04: Created Kaggle notebook 05_combine_router_eval (GitHub import), inputs irp-base + irp-qe + 02b_dense,
   CPU, shared with Poojan. Still to attach before running: 01_sparse (v3) and 04_fusion_rerank outputs
   (+ Poojan's 03b and 04b if they exist). 01_sparse v3 still running (~35 min in; 4 expansion sets now).

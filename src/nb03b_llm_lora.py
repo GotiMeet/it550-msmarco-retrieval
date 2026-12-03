@@ -20,6 +20,9 @@
 # (Or Colab, as for notebook 03: put `qe_inputs.json` in `/content/inputs/`.)
 
 # %%
+# Kaggle's image ships torchao 0.10, which new peft versions reject with an ImportError even though we never use it.
+# Removing it lets peft skip its torchao support.
+%pip uninstall -y -q torchao
 %pip install -q peft bitsandbytes
 
 # %% irlib

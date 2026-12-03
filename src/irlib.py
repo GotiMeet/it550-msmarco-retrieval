@@ -58,6 +58,25 @@ def env_report():
     return info
 
 
+def with_retries(make, tries=3, wait=60):
+    """Call make() and return its result; on failure wait and try again (downloads from Hugging Face sometimes fail
+    with a temporary 502). Pyserini returns None instead of raising for some download errors, so None also retries."""
+    for attempt in range(1, tries + 1):
+        try:
+            result = make()
+            if result is not None:
+                return result
+            error = "returned None"
+        except Exception as e:                            # noqa: BLE001 (any download error is worth one more try)
+            if attempt == tries:
+                raise
+            error = repr(e)
+        if attempt == tries:
+            raise RuntimeError(f"failed after {tries} attempts: {error}")
+        print(f"  attempt {attempt} of {tries} failed ({error}); retrying in {wait} s")
+        time.sleep(wait)
+
+
 def setup_java():
     """Pyserini (Lucene) needs Java 21. Kaggle images don't ship it, so install it once per session (~1 min)."""
     ok = shutil.which("java") and b'version "21' in subprocess.run(["java", "-version"], capture_output=True).stderr

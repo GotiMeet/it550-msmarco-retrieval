@@ -49,7 +49,7 @@ train_qids = random.Random(SEED).sample(cands, N_TRAIN)
 
 setup_java()
 from pyserini.search.lucene import LuceneSearcher
-bm25 = LuceneSearcher.from_prebuilt_index("msmarco-v1-passage")
+bm25 = with_retries(lambda: LuceneSearcher.from_prebuilt_index("msmarco-v1-passage"))
 bm25.set_bm25(0.82, 0.68)
 with Timer("BM25 top-100 for training queries"):
     bm25_train = hits_to_run(bm25.batch_search([q_train[q] for q in train_qids], train_qids, k=100, threads=os.cpu_count()))

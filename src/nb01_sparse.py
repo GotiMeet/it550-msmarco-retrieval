@@ -68,7 +68,7 @@ def run_and_save(name, split, search_fn, texts):
 
 # %%
 with Timer("load BM25 index"):
-    bm25 = LuceneSearcher.from_prebuilt_index("msmarco-v1-passage")
+    bm25 = with_retries(lambda: LuceneSearcher.from_prebuilt_index("msmarco-v1-passage"))
 bm25.set_bm25(K1, B)
 print(f"{bm25.num_docs:,} passages in the index")
 
@@ -112,8 +112,8 @@ bm25.unset_rm3()
 
 # %%
 with Timer("load SPLADE++ index + query encoder"):
-    splade = LuceneImpactSearcher.from_prebuilt_index("msmarco-v1-passage.splade-pp-ed",
-                                                      "naver/splade-cocondenser-ensembledistil")
+    splade = with_retries(lambda: LuceneImpactSearcher.from_prebuilt_index(
+        "msmarco-v1-passage.splade-pp-ed", "naver/splade-cocondenser-ensembledistil"))
 
 def splade_search(texts, qids, k=DEPTH):
     return hits_to_run(splade.batch_search(texts, qids, k=k, threads=THREADS))

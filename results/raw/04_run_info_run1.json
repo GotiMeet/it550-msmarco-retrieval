@@ -1,0 +1,7 @@
+{"kaggle_version": "04_fusion_rerank Version #1, GPU T4 x2, ran 509 s",
+ "first_stage_runs": ["bge", "bge+q2d", "bge+qe1", "bge+qe2", "bge+qe3", "bm25", "bm25+q2d", "bm25+qe1", "bm25+qe2", "bm25+qe3", "rm3", "splade"],
+ "fusion_combinations": 96, "rrf_c": 60, "rerank_depth": 100,
+ "pool_pairs": {"dev": 115823, "rtrain": 392755, "dl19": 15742, "dl20": 20165, "total": 544485, "per_query_avg": 390},
+ "ce_throughput_pairs_per_s_2xT4": {"dev": 2159, "dl19": 2062, "dl20": 2125, "rtrain": 2407},
+ "timings_s": {"load first-stage runs": 26.0, "RRF all combinations + pool": 170.5, "read passage texts": 18.5,
+               "CE dev": 53.8, "CE dl19": 7.7, "CE dl20": 9.5, "CE rtrain": 163.4}}

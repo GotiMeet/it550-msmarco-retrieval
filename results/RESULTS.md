@@ -140,8 +140,10 @@ Expanded query = original query repeated n times + pseudo-document; n chosen on 
 | BM25 + qe3 (Qwen BM25-grounded) | 10 | 0.2537 | 0.3099 | **0.2140** | 0.6219 | 0.5841 | 0.8223 | **0.8850** |
 
 **Findings:**
-* Every expansion helps BM25 a lot, on every query set: +0.02-0.04 MRR@10 on dev/rtrain and +0.12-0.18 nDCG@10 on
-  DL19/DL20. Expansion is the biggest single gain for BM25.
+* Every expansion helps BM25 a lot, on every query set: +0.02-0.04 MRR@10 on dev/rtrain and +0.10-0.18 nDCG@10 on
+  DL19/DL20 (GPT-3.5 q2d +0.178 / +0.150; Qwen qe1 +0.128 / +0.112, qe2 +0.150 / +0.114, qe3 +0.125 / +0.097 on
+  DL19 / DL20). Expansion is the biggest single gain for BM25. *(Range corrected 2026-12-04 after Poojan's check;
+  first written as +0.12-0.18.)*
 * **Our small open model is competitive with GPT-3.5 on MS MARCO, but not on TREC DL.** On dev, Qwen zero-shot
   (qe2) and few-shot (qe1) beat GPT-3.5 query2doc (0.2735 / 0.2709 vs 0.2558 MRR@10); on rtrain all four are within
   0.007. On DL19/DL20, GPT-3.5 is clearly best (0.6748 / 0.6374), Qwen qe2 next (0.6474 / 0.6012).
@@ -156,8 +158,138 @@ Expanded query = original query repeated n times + pseudo-document; n chosen on 
   BM25+q2d ~520-575, BM25+qe (n = 10, longer queries) ~690-780, SPLADE++ ~1,250-1,410; plus generating the
   pseudo-document (step 3).
 
-## Step 5: Fusion and cross-encoder reranking (notebook 04, pending)
+## Step 5: Fusion and cross-encoder reranking (notebook 04, run 1, 2026-12-04)
 
-## Step 6: Fine-tuning (notebooks 03b LoRA / QLoRA, 04b cross-encoder; optional, pending)
+Kaggle 04_fusion_rerank Version #1, GPU T4 x2, 8.5 min in total. Raw: `raw/04_fusion_top10_dev_run1.csv`,
+`raw/04_rerank_dev_run1.csv`, `raw/04_run_info_run1.json`.
 
-## Step 7: All combinations, best fixed pipeline, router, final test (notebook 05, pending)
+* 12 first-stage runs (BM25, RM3, SPLADE++, BGE, and BM25 / BGE with each of q2d, qe1, qe2, qe3) and 96 RRF
+  fusions (all 66 pairs + 30 triples of one BM25-type run, SPLADE++ and one BGE-type run), c = 60.
+* **Pool:** the top 100 of every one of these 108 lists, for every query: 544,485 (query, passage) pairs, 390
+  passages per query on average. Each pair was scored once by `cross-encoder/ms-marco-MiniLM-L-6-v2` at about
+  2,100-2,400 pairs/s on two T4s (about 45 ms to rerank 100 passages for one query), so notebook 05 can rerank any
+  list by looking scores up.
+
+**Fusion on dev (top 10 fusions, by MRR@10):**
+
+| Fused run | dev MRR@10 | dev nDCG@10 | dev R@100 |
+|---|---|---|---|
+| rrf(bge, splade) | 0.3919 | 0.4574 | 0.9417 |
+| rrf(bge+qe2, splade) | 0.3867 | 0.4499 | 0.9367 |
+| rrf(bge+q2d, splade) | 0.3792 | 0.4379 | 0.9400 |
+| rrf(bm25+qe3, splade, bge) | 0.3762 | 0.4434 | 0.9458 |
+| rrf(bm25, splade, bge) | 0.3700 | 0.4391 | 0.9442 |
+| *for comparison:* SPLADE++ alone | **0.4012** | **0.4645** | 0.9333 |
+| *for comparison:* BGE alone | 0.3538 | 0.4198 | 0.9283 |
+
+* **No fusion beats SPLADE++ alone at the top of the ranking on dev** (best fusion 0.3919 vs 0.4012 MRR@10). Fusion
+  does raise recall (R@100 up to 0.9467 vs 0.9333), i.e. it gives a reranker more relevant passages to work with.
+  The fused lists include weaker runs (BM25-type), which pull the top 10 down. DL19/DL20 numbers come from 05.
+
+**Cross-encoder reranking of each first-stage run's top 100 (dev):**
+
+| Candidates | R@100 | MRR@10 before | MRR@10 after CE | nDCG@10 before | nDCG@10 after CE |
+|---|---|---|---|---|---|
+| SPLADE++ | 0.9333 | 0.4012 | **0.4154** | 0.4645 | **0.4806** |
+| BGE | 0.9283 | 0.3538 | 0.4147 | 0.4198 | 0.4795 |
+| BGE + qe2 | 0.8650 | 0.3214 | 0.4038 | 0.3730 | 0.4672 |
+| BM25 + qe1 | 0.7933 | 0.2709 | 0.3997 | 0.3196 | 0.4614 |
+| BM25 + q2d | 0.7708 | 0.2558 | 0.3902 | 0.3094 | 0.4497 |
+| BM25 | 0.7292 | 0.2314 | 0.3845 | 0.2778 | 0.4431 |
+
+(all 12 rows in the raw file)
+
+* Reranking helps **every** candidate list, and it helps weak lists most: BM25 0.2314 → 0.3845 MRR@10 (+0.15),
+  BGE +0.061, SPLADE++ +0.014.
+* After reranking, the order follows the candidates' recall: the reranker can only reorder what the first stage
+  found (R@100 0.93 for SPLADE++/BGE vs 0.73 for BM25). Best so far on dev: SPLADE++ > CE (0.4154 MRR@10).
+* With a reranker on top, query expansion matters much less: BM25+qe1 > CE is only 0.015 above BM25 > CE.
+
+## Step 6: Fine-tuning
+
+### 6a. LoRA vs QLoRA on Qwen3-4B (notebook 03b, run by Poojan, 2026-12-04)
+Both runs on Poojan's Kaggle account (Save & Run All, one Tesla T4 used, current code incl. the torchao fix); only
+`LORA_MODE` differs. Training: 2,000 (MS MARCO train query -> GPT-3.5 query2doc pseudo-document) pairs, 200 held out,
+LoRA r = 16, alpha 32, dropout 0.05 on q/k/v/o/gate/up/down (33.0M trainable parameters), lr 2e-4, effective batch 16,
+1 epoch = 125 steps. Raw: `raw/03b_lora16_summary_run1.json`, `raw/03b_qlora4_summary_run1.json`.
+Notebooks: `satanipoojan123/03b-llm-lora` (v2), `satanipoojan123/03b-llm-qlora` (v1).
+
+| | LoRA (fp16 base) `qeft` | QLoRA (4-bit NF4 base) `qeft4` |
+|---|---|---|
+| GPU memory after loading the model | 8.23 GB | **3.59 GB** |
+| Peak GPU memory in training | 10.49 GB | **6.79 GB** (-35%) |
+| Time per training step | **5.6 s** | 6.69 s (+19%) |
+| Training time (125 steps) | **11.7 min** | 13.9 min |
+| Validation loss: start -> end | 2.888 -> **1.314** | 2.731 -> 1.334 |
+| Generation time per query (batch 16, one T4) | **0.49 s** | 1.17 s (2.4x slower) |
+| Words per pseudo-document | 58.3 | 58.4 |
+| Hit the 128-token limit | 1.9% | 2.4% |
+
+**Findings:**
+* QLoRA does what it promises: about a third less GPU memory, at the price of slower training (+19%) and much slower
+  generation (2.4x, because every 4-bit weight is de-quantised on the fly), and a slightly higher validation loss.
+  On a 16 GB T4, 16-bit LoRA fits for a 4B model, so QLoRA's memory saving is not needed here; it would be for 8B.
+* Almost all learning happens in the first 25 steps (val loss 2.89 -> 1.34), then it flattens (1.31 at step 125).
+* Fine-tuned pseudo-documents imitate query2doc's length: ~58 words and only ~2% cut off, vs ~90 words and 54-64%
+  cut off for our prompted Qwen (step 3). The fine-tuned LoRA model is also the fastest generator we have
+  (0.49 s/query vs 0.83 s for qe2).
+* Hallucinations remain on rare terms (e.g. "define hin": both models invent a meaning; a hin is an ancient Hebrew
+  unit of volume).
+* Retrieval quality of qeft / qeft4 (BM25 and BGE with these pseudo-documents): pending, from re-runs of 01 and 02b.
+
+### 6b. Cross-encoder fine-tuning (notebook 04b): not run yet (optional)
+
+## Step 7: All combinations, best fixed pipeline, router, final test (notebook 05)
+
+### 7a. Run 1 (preliminary: without the fine-tuned qeft/qeft4 expansions and without the fine-tuned reranker)
+Kaggle 05_combine_router_eval Version 1, CPU, 15.5 min. 108 candidate lists (12 first-stage + 96 fusions), each with
+and without cross-encoder reranking = 216 pipelines, evaluated on all 4 query sets. Raw: `raw/05_*_run1.*`.
+
+**Dev leaderboard (top 5 of 216, by MRR@10; cost = estimated ms per query):**
+
+| Pipeline | dev MRR@10 | dev nDCG@10 | cost ms |
+|---|---|---|---|
+| rrf(bge, rm3) > ce | **0.4174** | 0.4835 | 342 |
+| rrf(bge+qe2, rm3) > ce | 0.4173 | 0.4835 | 1,168 |
+| rrf(bm25+qe2, splade, bge+qe2) > ce | 0.4171 | 0.4819 | 2,945 |
+| rrf(bm25+qe2, splade, bge+qe3) > ce | 0.4171 | 0.4818 | 4,132 |
+| rrf(bge, bm25) > ce | 0.4169 | 0.4824 | 283 |
+
+The top 25 are all reranked and lie within 0.002 MRR@10 of each other (many exactly 0.4154): once the cross-encoder
+reorders a good top 100, the candidate list barely matters on dev. The dev winner is therefore partly luck; among
+near-ties the cheap ones (no LLM: 283-342 ms) are the sensible choice.
+
+**Family winners on dev, then the final test (DL19 + DL20 = 97 queries; p = paired t-test vs best fixed on nDCG@10):**
+
+| System (chosen on dev) | DL19 nDCG@10 | DL20 nDCG@10 | both | p vs best fixed | win/tie/loss | cost ms |
+|---|---|---|---|---|---|---|
+| BM25 (baseline) | 0.4973 | 0.4876 | 0.4919 | 1.8e-16 | 14/0/83 | 222 |
+| best without LLM or CE: SPLADE++ | 0.7308 | 0.7197 | 0.7246 | 0.004 | 32/9/56 | 1,304 |
+| **best fixed (dev) = best with CE, no LLM: rrf(bge, rm3) > ce** | 0.7506 | 0.7455 | 0.7478 | - | - | 342 |
+| best with LLM, no CE: rrf(bge+qe2, splade) | **0.7759** | **0.7650** | **0.7698** | 0.065 | 49/8/40 | 2,145 |
+| router (ridge + dense features) | 0.7447 | 0.7427 | 0.7436 | 0.30 | 10/71/16 | 877 |
+| oracle over the 4 router candidates (upper bound) | 0.8035 | 0.8122 | 0.8084 | 1.5e-8 | 59/38/0 | 1,225 |
+
+**Other DL results (RQ3, RQ4):** rrf(bge, splade) 0.7539 / 0.7407 (beats both parts on DL, though not on dev);
+rrf(bge, bm25) 0.6765 / 0.6251 (worse than BGE alone); reranking: bm25 > ce 0.7315 / 0.6793, bge > ce 0.7463 / 0.7449,
+splade > ce 0.7495 / 0.7439.
+
+**Router (trained on rtrain, chosen on dev):** candidates BM25, SPLADE++, rrf(bge, rm3) > ce, rrf(bge+qe2, splade).
+Best on dev: ridge regression with the "+dense" features (dev MRR@10 0.4160, vs 0.4174 for the best fixed).
+Gradient-boosted trees did worse (0.39).
+
+**Findings so far:**
+* Best fixed pipeline: BGE and BM25+RM3 fused, then reranked: **0.748 nDCG@10 on DL19+DL20 at ~342 ms**, +0.256
+  over BM25 (p < 1e-15) and +0.023 over the best single retriever SPLADE++ (p = 0.004), at a quarter of SPLADE's cost.
+* The best pipeline **on DL** is the LLM-expanded fusion rrf(bge+qe2, splade) without reranking (0.770, +0.022,
+  p = 0.065, not significant at 0.05), at 6x the cost. Dev did not pick it (dev MRR@10 0.3867): the same dev-vs-DL
+  disagreement about expansion seen in steps 4a and 4c.
+* **The router does not beat the best fixed pipeline** (0.744 vs 0.748, p = 0.30) and costs 2.6x more, although
+  the oracle shows a large headroom (0.808, +0.061): per query, the best candidate differs a lot, but our cheap
+  pre-retrieval features cannot predict which. An honest negative result for RQ5.
+* Which queries gain (rtrain + dev, nDCG@10 differences): BGE beats BM25 most on definition and "who"/"where"
+  questions (+0.19 to +0.34) and not at all on yes/no questions starting with "is"/"do" (-0.02 / -0.07). Expansion
+  with GPT-3.5 hurts BGE on nearly every query type on MS MARCO, most on "define"/"definition" (-0.11). The best
+  fixed pipeline's gain over BM25 is largest for short queries (1-3 words: +0.276; 7+ words: +0.205).
+
+### 7b. Final run (pending): with qeft/qeft4 (01, 02b, 04 re-runs) and possibly the fine-tuned reranker (04b)

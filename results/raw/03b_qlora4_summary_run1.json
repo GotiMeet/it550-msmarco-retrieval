@@ -1,0 +1,8 @@
+{"source": "Poojan's Kaggle notebook satanipoojan123/03b-llm-qlora Version 1 (Save & Run All, GPU T4 x2, 2,621 s); key fields as reported by Poojan's Claude",
+ "mode": "qlora4", "prompt_id": "qeft4", "trainable_params": 33030144, "train_pairs": 2000, "steps": 125,
+ "train_min": 13.9, "sec_per_step": 6.69, "peak_gpu_gb": 6.79, "gpu_gb_after_loading": 3.59,
+ "val_loss_start": 2.7314, "val_loss_end": 1.3338,
+ "val_loss_by_step": {"0": 2.7314, "25": 1.3625, "50": 1.3491, "75": 1.3394, "100": 1.3354, "125": 1.3338},
+ "gen_sec_per_query": 1.174, "words_per_doc": 58.4, "hit_limit": 0.024,
+ "lora": {"r": 16, "lora_alpha": 32, "lora_dropout": 0.05, "target_modules": ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]},
+ "lr": 0.0002, "effective_batch": 16, "gpu": "Tesla T4", "transformers": "5.20.2", "quantisation": "NF4, double quantisation, fp16 compute"}

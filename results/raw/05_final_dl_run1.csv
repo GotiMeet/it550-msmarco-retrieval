@@ -1,0 +1,8 @@
+system,dl19 nDCG@10,dl19 MRR@10,dl20 nDCG@10,dl20 MRR@10,both nDCG@10,p vs best fixed,win/tie/loss vs best fixed,mean cost ms
+BM25 (baseline): bm25,0.4973,0.6822,0.4876,0.6554,0.4919,1.81e-16,14/0/83,222.0
+best without LLM or CE: splade,0.7308,0.9186,0.7197,0.8422,0.7246,4.08e-03,32/9/56,1304.2
+"best with CE, no LLM: rrf(bge,rm3)>ce",0.7506,0.8857,0.7455,0.8543,0.7478,1.0,0/97/0,342.2
+"best with LLM, no CE: rrf(bge+qe2,splade)",0.7759,0.9283,0.7650,0.8681,0.7698,6.5e-02,49/8/40,2145.2
+"best fixed (dev): rrf(bge,rm3)>ce",0.7506,0.8857,0.7455,0.8543,0.7478,1.0,0/97/0,342.2
+router (router-ridge+dense),0.7447,0.8818,0.7427,0.8702,0.7436,3.03e-01,10/71/16,876.6
+oracle over router candidates (upper bound),0.8035,0.9496,0.8122,0.9444,0.8084,1.51e-08,59/38/0,1224.5

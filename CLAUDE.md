@@ -145,9 +145,24 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 
 ## Status (update after every task)
 - [x] 00 setup/data   - [x] 01 sparse (run 3: q2d, qe1-qe3)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
-- [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
+- [x] 03 expansion (interactive run -> dataset irp-qe)    - [x] 03b LoRA+QLoRA (Poojan)   - [x] 04 fusion+CE scores (04b not run)   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-04: 05 v1 done (929 s, 216 pipelines). Best fixed (dev) rrf(bge,rm3)>ce: DL19+20 nDCG@10 .748 at 342 ms;
+  best on DL rrf(bge+qe2,splade) .770 (p=.065 vs best fixed); router .744 (p=.30, 2.6x cost), oracle .808.
+  Recorded RESULTS.md 7a + raw/05_*_run1.*. Poojan's report commits f574ebc, 3586176 are on origin.
+  Plan: Poojan writes 6.4-6.7/abstract/discussion from 7a now, then runs 04b on his GPU after 04 v2.
+- 2026-12-04: Poojan's 03b done (lora16: satanipoojan123/03b-llm-lora v2; qlora4: .../03b-llm-qlora v1, both
+  shared with Meet). QLoRA: -35% peak GPU memory (6.79 vs 10.49 GB), +19% s/step, 2.4x slower generation,
+  val loss 1.334 vs 1.314. Recorded RESULTS.md step 6a + raw/03b_*_summary_run1.json. Fixed step 4c gain
+  range to +0.10-0.18 (Poojan's check). 01 can now reuse runs from its own earlier output (attach it as an
+  input): only new pipelines are computed (tested locally with a fake Pyserini). Next: push, then re-run
+  01 (+own output, +both 03b outputs) and 02b (+both 03b outputs), then 04 (+own output: resumes CE scores)
+  and 05.
+- 2026-12-04: 04_fusion_rerank v1 done in 509 s on 2xT4: 12 runs, 96 fusions, pool 544,485 pairs (390/query),
+  CE ~2,100-2,400 pairs/s. Dev: no fusion beats SPLADE alone (best rrf(bge,splade) .3919 vs .4012 MRR@10);
+  CE helps every list (BM25 .2314->.3845, SPLADE .4012->.4154 = best so far). Recorded RESULTS.md step 5,
+  results/raw/04_*_run1.*. Started 05_combine_router_eval v1 (CPU) with irp-base, irp-qe, 01, 02b, 04.
 - 2026-12-04: 01_sparse v3 done (2864 s, all 4 expansion sets). BM25+qe: dev MRR@10 qe2 .2735, qe1 .2709,
   q2d .2558, qe3 .2537 (n=10 for Qwen, 5 for q2d); DL19/DL20 nDCG@10 q2d .6748/.6374 best, qe2 .6474/.6012.
   Recorded in RESULTS.md step 4c + results/raw/*_run3.*. Attached 01 v3 output to 04_fusion_rerank and

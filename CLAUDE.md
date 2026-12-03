@@ -148,6 +148,19 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 - [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-04: Poojan's interactive 01_sparse run errored and was stopped. Agreed team split (section above);
+  wrote the hand-over prompt for Poojan's Claude. 03a notebook no longer exists on Meet's account
+  (Your Work shows 2 deleted notebooks): re-create it to produce qe_inputs.json for Poojan.
+- 2026-12-04: Repo public again (user's choice). Via the browser, created Kaggle notebook 04_fusion_rerank
+  (imported from GitHub raw URL of notebooks/04_fusion_rerank.ipynb), attached irp-base + 02b_dense output,
+  set GPU T4 x2, internet on. NOT run yet: waits for the 01_sparse output with qe runs, which Poojan is
+  producing now (must be the current code, else qe runs are missing again).
+- 2026-12-04: Claude now works in Kaggle through the built-in browser (user signed in there). Found why 01 had no
+  qe runs: Kaggle mounts datasets at /kaggle/input/datasets/<user>/<slug> (3 levels) and 01's Kaggle copy was
+  the OLD code that searched only 2 levels for expansion folders; its latest committed version is still run 1
+  (log: expansion sets found {'q2d': 1397}). Current src uses load_expansions(INPUT_ROOT) (recursive) = fixed.
+  The 01 draft has irp-base + irp-qe attached. GitHub repo is now private, so Kaggle cannot import notebooks
+  from its URL; the user imports the .ipynb file (File -> Import Notebook -> File) and Claude does the rest.
 - 2026-12-03: Recorded re-runs (results/raw/*_run2.*, RESULTS.md step 4). 02b found qe1-3: every expansion hurts
   BGE on dev/rtrain (MRR@10 .354 -> .305-.328) but helps on DL (qe2 DL19 .7167, qe3 DL20 .7250). 01 re-run
   had NO qe runs (identical to run 1): irp-qe probably not attached -> re-run 01 with irp-qe. User asked for
@@ -215,6 +228,16 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
   Next: user runs 00 on Kaggle (CPU, internet on), saves output as Dataset irp-base.
 - 2026-11-30: Read roadmap and lab12. Checked Pyserini prebuilt index sizes (table above). Chose
   per-stage notebooks, fp16 LLM, fp16 vectors. Next: write src/irlib.py and 00_setup_data.
+
+## Team split (decided 2026-12-04; both Claudes follow it)
+- Meet + Meet's Claude: all main-pipeline Kaggle runs on Meet's account (01_sparse re-run, 03a, 04, 04b, 05);
+  owns src/, notebooks/, build_notebooks.py, RUN_PLAN.md, HANDOVER.md, results/ (RESULTS.md, raw/) and CLAUDE.md.
+  Sends Poojan qe_inputs.json; records Poojan's 03b outputs in results/ and adds them to irp-qe.
+- Poojan + Poojan's Claude: (1) notebook 03b (LoRA lora16, then QLoRA qlora4) on Poojan's OWN Kaggle account/GPU
+  quota (or Colab), input qe_inputs.json; sends back qe/*.jsonl, 03b_*_summary.json, 03b_*_train_log.csv.
+  (2) the report in report/ (sections not depending on final numbers first; results later from 05).
+  Poojan's Claude edits ONLY report/; code bugs are reported to Meet, not fixed by Poojan.
+- Nobody opens or edits the other person's Kaggle notebooks (shared drafts overwrite each other).
 
 ## Working rules
 - Git/GitHub (repo GotiMeet/it550-msmarco-retrieval, branch main, shown to the professor): Claude maintains it.

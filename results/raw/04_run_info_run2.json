@@ -1,0 +1,10 @@
+{"kaggle_version": "satanipoojan123/04-fusion-rerank Version #1 (interactive session, Quick Save with output), GPU T4 x2",
+ "inputs": ["irp-base", "meetgoti202303024/04-fusion-rerank v1 (CE scores reused)", "meetgoti202303024/01-sparse v4", "satanipoojan123/02b-dense v1"],
+ "first_stage_runs": ["bge", "bge+q2d", "bge+qe1", "bge+qe2", "bge+qe3", "bge+qeft", "bge+qeft4", "bm25", "bm25+q2d", "bm25+qe1", "bm25+qe2", "bm25+qe3", "bm25+qeft", "bm25+qeft4", "rm3", "splade"],
+ "fusion_combinations": 176, "rrf_c": 60, "rerank_depth": 100,
+ "pool_pairs": {"dev": 125566, "rtrain": 427573, "dl19": 17299, "dl20": 21950, "total": 592388, "per_query_avg": 424},
+ "pairs_reused_from_run1": 544485, "pairs_newly_scored": 47903,
+ "ms_per_query_rerank100_reported": 99.6,
+ "note": "Only 47,903 new pairs were scored, so the reported CE speed includes model loading and is not representative; the run-1 value (about 46.8 ms per query, measured on 544k pairs) is the one notebook 05 uses (05 picks the first 04_settings.json in sorted path order = Meet's run 1, also attached).",
+ "timings_s": {"load first-stage runs": 33.9, "RRF for all combinations + pool": 294.1, "read passage texts of the pool": 16.7,
+               "cross-encoder dev": 13.3, "cross-encoder dl19": 1.8, "cross-encoder dl20": 1.9, "cross-encoder rtrain": 14.3}}

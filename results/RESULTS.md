@@ -158,6 +158,54 @@ Expanded query = original query repeated n times + pseudo-document; n chosen on 
   BM25+q2d ~520-575, BM25+qe (n = 10, longer queries) ~690-780, SPLADE++ ~1,250-1,410; plus generating the
   pseudo-document (step 3).
 
+### 4d. BM25 with the fine-tuned expansions qeft / qeft4 (01, run 4, 2026-12-04)
+Kaggle 01_sparse Version #4 (752 s; inputs irp-base, irp-qe, its own Version #3 output, both 03b outputs; log:
+`expansion sets found: q2d, qe2, qe3, qe1, qeft, qeft4`, 1,397 each). All earlier runs were reused from Version #3
+(identical numbers); only qeft and qeft4 were computed. Raw: `raw/01_sparse_results_run4.csv`,
+`raw/01_sparse_costs_run4.csv`, `raw/01_qe_n_grid_dev_run4.csv` (qeft / qeft4 only).
+
+| Pipeline | n (dev) | dev MRR@10 | dev nDCG@10 | rtrain MRR@10 | DL19 nDCG@10 | DL20 nDCG@10 | DL19 R@1000 | DL20 R@1000 |
+|---|---|---|---|---|---|---|---|---|
+| BM25 (no expansion) | - | 0.2314 | 0.2778 | 0.1834 | 0.4973 | 0.4876 | 0.7450 | 0.8031 |
+| BM25 + q2d (GPT-3.5) | 5 | 0.2558 | 0.3094 | 0.2067 | **0.6748** | **0.6374** | **0.8708** | **0.8760** |
+| BM25 + qe2 (Qwen zero-shot, best prompt) | 10 | **0.2735** | **0.3220** | **0.2079** | 0.6474 | 0.6012 | 0.8444 | 0.8667 |
+| BM25 + qeft (Qwen + LoRA) | 10 | 0.2638 | 0.3151 | 0.2021 | 0.6086 | 0.5405 | 0.8479 | 0.8432 |
+| BM25 + qeft4 (Qwen + QLoRA) | 10 | 0.2573 | 0.3070 | 0.2019 | 0.6092 | 0.5353 | 0.8325 | 0.8449 |
+
+**Findings:**
+* Fine-tuning Qwen on GPT-3.5 pseudo-documents **does not reproduce GPT-3.5's retrieval quality**. On dev, qeft is
+  slightly better than GPT-3.5 q2d (0.2638 vs 0.2558 MRR@10) but below our best prompt qe2 (0.2735). On DL19/DL20
+  it is the weakest expansion we have (0.6086 / 0.5405 vs q2d 0.6748 / 0.6374 and qe2 0.6474 / 0.6012), though still
+  far above BM25 alone (+0.111 / +0.053).
+* **LoRA vs QLoRA: same retrieval quality.** qeft and qeft4 differ by at most 0.008 in nDCG@10 on every set (DL19
+  0.6086 vs 0.6092, DL20 0.5405 vs 0.5353); the larger DL20 MRR@10 gap (0.692 vs 0.661) rests on 54 queries. The 4-bit base costs nothing measurable here, only generation speed (step 6a).
+* The fine-tuned pseudo-documents are shorter (~58 words vs ~90), so BM25 + qeft is cheaper to search: ~395-435 ms
+  per query vs ~690-780 for qe1-qe3 (single-thread-equivalent CPU), and cheaper to generate (0.49 s vs 0.83 s).
+* Again n = 10 wins on dev; with n = 1 both are worse than no expansion (MRR@10 0.170 / 0.157 vs 0.231).
+
+### 4e. BGE with the fine-tuned expansions (02b, run 3, 2026-12-04)
+Meet's committed 02b Version #4 sat in the GPU queue, so this run is a copy on Poojan's account
+(`satanipoojan123/02b-dense` Version 1: interactive GPU T4 x2 session, then Quick Save with output; inputs irp-base,
+irp-qe, Meet's 02a output, both 03b outputs). Encoding 61 s, exact search of all 9,779 query texts 105 s. All earlier
+pipelines reproduce run 2 exactly. Raw: `raw/02b_dense_results_run3.csv`, `raw/02b_dense_costs_run3.csv`.
+
+| Pipeline | dev MRR@10 | dev nDCG@10 | rtrain MRR@10 | DL19 nDCG@10 | DL20 nDCG@10 | DL19 R@1000 | DL20 R@1000 |
+|---|---|---|---|---|---|---|---|
+| BGE (no expansion) | **0.3538** | **0.4198** | **0.3429** | 0.7016 | 0.6768 | 0.8427 | 0.8547 |
+| BGE + q2d (GPT-3.5) | 0.3283 | 0.3854 | 0.2946 | 0.6996 | 0.6872 | 0.8757 | 0.8803 |
+| BGE + qe2 | 0.3214 | 0.3730 | 0.2741 | **0.7167** | 0.7004 | **0.8915** | 0.8694 |
+| BGE + qe3 | 0.3049 | 0.3642 | 0.2756 | 0.6982 | **0.7250** | 0.8670 | **0.9161** |
+| BGE + qeft (LoRA) | 0.3292 | 0.3847 | 0.2857 | 0.6759 | 0.6476 | 0.8561 | 0.8469 |
+| BGE + qeft4 (QLoRA) | 0.3097 | 0.3639 | 0.2910 | 0.6596 | 0.6581 | 0.8365 | 0.8476 |
+
+**Findings:**
+* As with every other expansion, the fine-tuned ones **hurt BGE on dev and rtrain** (MRR@10 0.3538 -> 0.329 / 0.310).
+  On DL they also hurt (DL19 0.7016 -> 0.676 / 0.660, DL20 0.6768 -> 0.648 / 0.658), unlike the prompted
+  expansions qe2/qe3, which help on DL. So fine-tuning on GPT-3.5 pseudo-documents gives the worst dense expansions.
+* On dev, qeft is the least harmful expansion for BGE (0.3292, just above q2d's 0.3283), matching the BM25 result
+  (step 4d): the fine-tuned text resembles MS MARCO answers, which helps on MS MARCO queries but not on TREC DL.
+* LoRA vs QLoRA: small, mixed differences (dev qeft better by 0.020 MRR@10; DL20 qeft4 better by 0.011).
+
 ## Step 5: Fusion and cross-encoder reranking (notebook 04, run 1, 2026-12-04)
 
 Kaggle 04_fusion_rerank Version #1, GPU T4 x2, 8.5 min in total. Raw: `raw/04_fusion_top10_dev_run1.csv`,
@@ -205,6 +253,33 @@ Kaggle 04_fusion_rerank Version #1, GPU T4 x2, 8.5 min in total. Raw: `raw/04_fu
   found (R@100 0.93 for SPLADE++/BGE vs 0.73 for BM25). Best so far on dev: SPLADE++ > CE (0.4154 MRR@10).
 * With a reranker on top, query expansion matters much less: BM25+qe1 > CE is only 0.015 above BM25 > CE.
 
+### 5b. Run 2 with the fine-tuned expansions qeft / qeft4 (04, 2026-12-04)
+Copy on Poojan's account (`satanipoojan123/04-fusion-rerank` Version 1: interactive GPU T4 x2 session, then Quick
+Save with output; inputs irp-base, Meet's 04 v1 output (its CE scores are reused), Meet's 01 v4, Poojan's 02b v1).
+Raw: `raw/04_fusion_top15_dev_run2.csv`, `raw/04_rerank_dev_run2.csv`, `raw/04_run_info_run2.json`.
+
+* 16 first-stage runs (run 1's 12 + BM25 and BGE with qeft and qeft4) and 176 fusions (120 pairs + 56 triples).
+* Pool: 592,388 pairs (424 per query). 544,485 were already scored in run 1, so only 47,903 new pairs were scored
+  (about 31 s of CE time). All run-1 numbers are reproduced exactly.
+* The reported CE speed of this run (99.6 ms per query) includes model loading for a small batch, so it is not
+  representative; notebook 05 uses run 1's measurement (about 47 ms per query, on 544k pairs).
+
+**New rows on dev:**
+
+| Run | MRR@10 before | MRR@10 after CE | nDCG@10 after CE | R@100 |
+|---|---|---|---|---|
+| BGE + qeft4 | 0.3097 | 0.4002 | 0.4643 | 0.8483 |
+| BGE + qeft | 0.3292 | 0.3966 | 0.4611 | 0.8550 |
+| BM25 + qeft4 | 0.2573 | 0.3873 | 0.4474 | 0.7517 |
+| BM25 + qeft | 0.2638 | 0.3810 | 0.4393 | 0.7350 |
+| rrf(bge+qeft4, splade) (no CE) | - | 0.3830 | 0.4398 | 0.9367 |
+| rrf(bge+qeft, splade) (no CE) | - | 0.3817 | 0.4429 | 0.9400 |
+
+* Nothing changes at the top: SPLADE++ > CE (0.4154) is still the best single reranked run and rrf(bge, splade) the
+  best fusion (0.3919). The fine-tuned expansions fall in the middle of the other expansions.
+* BM25 + qeft has the best BM25 first stage on dev (0.2638) but the worst after reranking (0.3810): its R@100 is low
+  (0.735), and the reranker can only reorder what the first stage found.
+
 ## Step 6: Fine-tuning
 
 ### 6a. LoRA vs QLoRA on Qwen3-4B (notebook 03b, run by Poojan, 2026-12-04)
@@ -235,7 +310,7 @@ Notebooks: `satanipoojan123/03b-llm-lora` (v2), `satanipoojan123/03b-llm-qlora` 
   (0.49 s/query vs 0.83 s for qe2).
 * Hallucinations remain on rare terms (e.g. "define hin": both models invent a meaning; a hin is an ancient Hebrew
   unit of volume).
-* Retrieval quality of qeft / qeft4 (BM25 and BGE with these pseudo-documents): pending, from re-runs of 01 and 02b.
+* Retrieval quality of qeft / qeft4: BM25 in step 4d (no better than prompting; LoRA = QLoRA); BGE in step 4e (hurts, also on DL).
 
 ### 6b. Cross-encoder fine-tuning (notebook 04b): not run yet (optional)
 

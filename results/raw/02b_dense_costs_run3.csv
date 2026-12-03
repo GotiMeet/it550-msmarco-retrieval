@@ -1,0 +1,8 @@
+pipeline,ms per query: encode + search
+bge,17.0
+bge+q2d,17.0
+bge+qe1,17.0
+bge+qe2,17.0
+bge+qe3,17.0
+bge+qeft,17.0
+bge+qeft4,17.0

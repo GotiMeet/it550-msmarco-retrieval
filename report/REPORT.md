@@ -48,39 +48,94 @@ same collection with a few dozen queries each, judged deeply by NIST assessors o
 training and tuning; TREC DL is the more reliable test.
 
 **Lexical retrieval.** BM25 [4] scores a passage by how often it contains the query words, weighted by how rare each
-word is in the collection (inverse document frequency) and normalised by passage length. RM3 [5, 6] is pseudo-relevance
+word is in the collection (inverse document frequency) and normalised by passage length. RM3 is pseudo-relevance
 feedback: it assumes the top-ranked passages are relevant, adds their most typical words to the query and searches
 again.
 
-**Learned sparse and dense retrieval.** SPLADE [7, 8] uses a BERT model to give every query and passage weights over
+**Learned sparse and dense retrieval.** SPLADE [5] uses a BERT model to give every query and passage weights over
 the whole vocabulary, including related words that do not appear in the text, and still searches an inverted index.
-Dense retrievers such as DPR [9] encode the query and the passage as vectors and rank by their similarity; BGE [10] is
-a strong general-purpose embedding model of this kind. Pyserini [11] provides prebuilt indexes and reproducible
+Dense retrievers encode the query and the passage as vectors and rank by their similarity; BGE [6] is
+a strong general-purpose embedding model of this kind. Pyserini [7] provides prebuilt indexes and reproducible
 baselines for all of these, which we use.
 
-**LLM query expansion.** Query2doc [12] asks a large language model (GPT-3.5) to write a short passage that answers
-the query (a *pseudo-document*) and appends it to the query; this gives large gains for BM25. HyDE [13] follows the
+**LLM query expansion.** Query2doc [8] asks a large language model (GPT-3.5) to write a short passage that answers
+the query (a *pseudo-document*) and appends it to the query; this gives large gains for BM25. HyDE follows the
 same idea for dense retrieval, searching with the embedding of a generated passage. We compare the original GPT-3.5
 pseudo-documents with prompts of our own on a small open model.
 
-**Rank fusion and reranking.** Reciprocal rank fusion (RRF) [14] merges ranked lists by summing 1 / (k + rank), which
-avoids comparing raw scores on different scales and is a strong, parameter-light method. Cross-encoders [15] read the
+**Rank fusion and reranking.** Reciprocal rank fusion (RRF) [9] merges ranked lists by summing 1 / (k + rank), which
+avoids comparing raw scores on different scales and is a strong, parameter-light method. Cross-encoders [10] read the
 query and a passage together in one transformer and output a relevance score; they are far more accurate than
 first-stage retrievers but too slow to apply to the whole collection, so they rerank the top candidates. We use a
-small MiniLM [16] cross-encoder trained on MS MARCO.
+small MiniLM cross-encoder trained on MS MARCO.
 
-**Parameter-efficient fine-tuning.** LoRA [17] freezes a pretrained model and trains small low-rank matrices added to
-some of its weight matrices, so only a fraction of a percent of the parameters change. QLoRA [18] stores the frozen
+**Parameter-efficient fine-tuning.** LoRA [11] freezes a pretrained model and trains small low-rank matrices added to
+some of its weight matrices, so only a fraction of a percent of the parameters change. QLoRA [12] stores the frozen
 model in 4-bit precision (the NF4 data type) to save GPU memory, and trains LoRA adapters on top.
 
 **Query performance prediction and routing.** Query performance prediction (QPP) estimates, before or after
 retrieval, how well a system will do on a query: pre-retrieval predictors use query statistics such as word rarity,
-post-retrieval ones use the score distribution of the result list, e.g. clarity [19] or the spread of the top scores
-(NQC) [20]; see [21] for an overview. Selective query expansion [22] uses such predictions to decide per query whether
-to expand. Closest to our router, Arabzadeh et al. [23] predict per query whether a sparse or a dense retriever is
+post-retrieval ones use the score distribution of the result list, e.g. query clarity or the spread of the top scores
+(NQC). Selective query expansion uses such predictions to decide per query whether
+to expand. Closest to our router, Arabzadeh et al. [13] predict per query whether a sparse or a dense retriever is
 the better choice, trading effectiveness against efficiency. Our router follows this line: it uses cheap pre- and
 post-retrieval features (query words, word rarity, the shape of the BM25 scores) to choose among several full
 pipelines, and we report its cost next to its quality.
+
+### 2.1 Theory: the main formulas
+
+**BM25.** For a query q and passage d, with f(t, d) the count of term t in d, |d| the passage length and avgdl the
+average length:
+
+<div class="eq">BM25(q, d) = &Sigma;<sub>t &isin; q</sub> IDF(t) &middot; f(t, d)(k<sub>1</sub> + 1) / ( f(t, d) + k<sub>1</sub>(1 &minus; b + b &middot; |d| / avgdl) )</div>
+
+k<sub>1</sub> controls how quickly repeated terms stop adding score, b how strongly long passages are penalised.
+
+**RM3 (pseudo-relevance feedback).** The top-k passages of a first search are treated as relevant; a feedback
+language model P(t | R) is estimated from them and mixed with the original query model:
+P'(t | q) = &lambda; &middot; P(t | q) + (1 &minus; &lambda;) &middot; P(t | R). The top expansion terms are added to the query.
+
+**Dense retrieval.** A bi-encoder maps query and passage to vectors **q** = E(q), **d** = E(d); the score is
+s(q, d) = **q** &middot; **d** (cosine similarity for normalised vectors). Passage vectors are computed once, so search
+is a nearest-neighbour search.
+
+**Learned sparse retrieval (SPLADE).** For each vocabulary term j, the weight is
+w<sub>j</sub> = &Sigma;<sub>i &isin; text</sub> log(1 + ReLU(h<sub>ij</sub>)), where h<sub>ij</sub> is the masked-language-model
+logit of term j at token position i. The result is a sparse vector that also contains related terms, searchable
+with an inverted index.
+
+**Query expansion with pseudo-documents.** For BM25 the expanded query is (q repeated n times) + pseudo-document,
+so the original words keep their weight; for dense retrieval the pseudo-document is appended and the whole text
+is encoded.
+
+**Reciprocal rank fusion.** For runs R<sub>1</sub>, ..., R<sub>m</sub>:
+
+<div class="eq">RRF(d) = &Sigma;<sub>i</sub> 1 / (k + rank<sub>i</sub>(d)),&nbsp;&nbsp; k = 60</div>
+
+Only ranks are used, so runs with incomparable score scales can be merged, and passages that several runs agree
+on rise to the top.
+
+**Cross-encoder reranking.** The input is [CLS] query [SEP] passage [SEP]; a linear layer on the [CLS] output gives
+the relevance score. Full attention between query and passage words makes it much more accurate than a bi-encoder,
+but it must be run for every (query, passage) pair, so it is applied only to the top 100.
+
+**LoRA and QLoRA.** A frozen weight matrix W is updated as W + &Delta;W with &Delta;W = B A, where
+B &isin; &#8477;<sup>d&times;r</sup>, A &isin; &#8477;<sup>r&times;k</sup> and the rank r &laquo; min(d, k); only A and B are trained,
+scaled by &alpha; / r. QLoRA stores W in 4-bit NormalFloat (NF4) and de-quantises it on the fly during the forward
+pass, which cuts memory at the cost of speed.
+
+**Evaluation measures.** With rel<sub>i</sub> the graded label of the passage at rank i:
+
+<div class="eq">DCG@10 = &Sigma;<sub>i=1..10</sub> (2<sup>rel<sub>i</sub></sup> &minus; 1) / log<sub>2</sub>(i + 1),&nbsp;&nbsp;
+nDCG@10 = DCG@10 / IDCG@10</div>
+
+<div class="eq">MRR@10 = mean over queries of 1 / (rank of the first relevant passage, 0 if not in the top 10)</div>
+
+Recall@k is the share of relevant passages found in the top k; MAP averages precision at the rank of every relevant
+passage. On DL19/DL20, a passage counts as relevant for binary measures if its label is at least 2.
+
+**Significance.** Two systems are compared with a paired t-test over the per-query differences
+&delta;<sub>q</sub> = M<sub>A</sub>(q) &minus; M<sub>B</sub>(q): t = mean(&delta;) / (sd(&delta;) / &radic;n).
 
 ## 3. Data and splits
 
@@ -114,10 +169,10 @@ rtrain 0.183). All systems are compared on the same queries, so comparisons stay
 * **BM25** (Pyserini prebuilt Lucene index `msmarco-v1-passage`), k1 = 0.82, b = 0.68, top 1,000.
 * **BM25 + RM3.** A grid of 8 settings was tried on dev; chosen: 5 feedback passages, 10 expansion terms, original
   query weight 0.7.
-* **SPLADE++ EnsembleDistil** [8]: prebuilt impact index, query encoder `naver/splade-cocondenser-ensembledistil` on CPU.
+* **SPLADE++ EnsembleDistil** [5]: prebuilt impact index, query encoder `naver/splade-cocondenser-ensembledistil` on CPU.
 
 ### 4.2 Dense retrieval
-**BGE-base-en-v1.5** [10] with Pyserini's prebuilt passage vectors (768 dimensions, normalised, so inner product =
+**BGE-base-en-v1.5** [6] with Pyserini's prebuilt passage vectors (768 dimensions, normalised, so inner product =
 cosine similarity). The fp32 index (25 GB download, 27 GB unpacked) is too large to hold in Kaggle's 33 GB of RAM next
 to everything else, so we stream it once and store the vectors in
 fp16 (13.6 GB), then search *exactly* (every passage is scored; no approximate index) in shards. Queries get BGE's
@@ -131,7 +186,7 @@ the query2doc paper, and n = 10 for qe1, qe2 and qe3); for BGE the pseudo-docume
 
 | Id | Generator | Prompt |
 |---|---|---|
-| q2d | GPT-3.5 (text-davinci-003), released by the query2doc authors [12] | few-shot |
+| q2d | GPT-3.5 (text-davinci-003), released by the query2doc authors [8] | few-shot |
 | qe1 | Qwen3-4B-Instruct-2507 (ours) | few-shot: 4 (query, passage) examples from MS MARCO train |
 | qe2 | Qwen3-4B (ours) | zero-shot instruction to write a short answer passage |
 | qe3 | Qwen3-4B (ours) | grounded: the query plus the BM25 top-3 passages as context |
@@ -157,7 +212,7 @@ new tokens). We compare the two modes on GPU memory, time per training step, val
 the retrieval quality of the resulting expansions (Section 6.3).
 
 ### 4.5 Fusion
-Reciprocal rank fusion [14]: score(p) = Σ over runs of 1 / (60 + rank of p in that run), with the constant 60 fixed
+Reciprocal rank fusion [9]: score(p) = Σ over runs of 1 / (60 + rank of p in that run), with the constant 60 fixed
 in advance (the standard value, not tuned). We fuse every pair of first-stage runs, plus triples of (one BM25-type
 run, SPLADE++, one BGE-type run).
 
@@ -201,7 +256,7 @@ prediction. Features are known *before* running the expensive pipelines (BM25 al
 * query: number of words and characters, contains a digit, question word (what / how / who / ...);
 * word rarity: IDF = log(N / number of passages containing the word); minimum, mean and maximum over the query words;
 * BM25 score shape: top-1 score, gaps top1-top2 and top1-top10, mean and spread of the top 10 (a flat top 10 suggests
-  BM25 is unsure), in the spirit of post-retrieval QPP [20];
+  BM25 is unsure), in the spirit of post-retrieval QPP;
 * optional "+dense" set: BGE's top-1 score, its top1-top10 gap and the overlap of the BM25 and BGE top 10; this needs
   the BGE search too, so its cost is added.
 
@@ -269,12 +324,15 @@ Table 2. Effect of each pseudo-document on BM25 and BGE.
 | BM25 + qe1 (few-shot) | 0.2709 | 0.6252 | 0.5991 |
 | BM25 + qe2 (zero-shot) | **0.2735** | 0.6474 | 0.6012 |
 | BM25 + qe3 (BM25-grounded) | 0.2537 | 0.6219 | 0.5841 |
-| BM25 + qeft / qeft4 | [TBD: from 03b + 01 re-run] | | |
+| BM25 + qeft (LoRA) | 0.2638 | 0.6086 | 0.5405 |
+| BM25 + qeft4 (QLoRA) | 0.2573 | 0.6092 | 0.5353 |
 | BGE | **0.3538** | 0.7016 | 0.6768 |
 | BGE + q2d (GPT-3.5) | 0.3283 | 0.6996 | 0.6872 |
 | BGE + qe1 (few-shot) | 0.3200 | 0.6832 | 0.6739 |
 | BGE + qe2 (zero-shot) | 0.3214 | **0.7167** | 0.7004 |
 | BGE + qe3 (BM25-grounded) | 0.3049 | 0.6982 | **0.7250** |
+| BGE + qeft (LoRA) | 0.3292 | 0.6759 | 0.6476 |
+| BGE + qeft4 (QLoRA) | 0.3097 | 0.6596 | 0.6581 |
 
 * For BM25, expansion is the single largest gain we see: GPT-3.5 pseudo-documents add +0.18 nDCG@10 on DL19 and
   +0.15 on DL20, and our Qwen pseudo-documents add +0.10 to +0.15. On MS MARCO dev our zero-shot and few-shot Qwen
@@ -328,7 +386,15 @@ Table 3. Fine-tuning Qwen3-4B on 2,000 query2doc pairs (one T4 GPU, same setting
   milliliters" (wrong and self-contradictory), and the QLoRA model calls it a traditional Chinese medicine. On
   common queries ("do goldfish grow", "define visceral?") the two models write almost the same correct passage.
 
-Retrieval quality of the fine-tuned expansions (BM25 / BGE + qeft / qeft4): **[TBD: from the 01 / 02b re-runs.]**
+**Retrieval quality of the fine-tuned expansions** (Table 2). Fine-tuning does not beat prompting. With BM25, qeft
+reaches 0.2638 MRR@10 on dev (above GPT-3.5's 0.2558, below zero-shot qe2's 0.2735) but only 0.609 / 0.541 nDCG@10
+on DL19 / DL20, the weakest of all expansions there (q2d: 0.675 / 0.637). With BGE, qeft and qeft4 lower the score on
+dev (0.329 / 0.310 vs 0.354) and, unlike the prompted qe2 / qe3, also on DL (DL19 0.676 / 0.660 vs 0.702). The
+fine-tuned model copies the short, MS MARCO-like answer style of its training pseudo-documents, which suits MS MARCO
+dev queries but adds less useful vocabulary for the broader DL topics. LoRA and QLoRA give the same retrieval
+quality (BM25: within 0.008 nDCG@10 on every set; BGE: mixed differences of up to 0.02), so QLoRA's 4-bit base costs
+no quality here. The shorter fine-tuned pseudo-documents also make BM25 search cheaper (about 0.4 s per query on CPU
+vs 0.7-0.8 s with our prompted ones).
 
 ### 6.4 Fusion (RQ3)
 
@@ -483,8 +549,9 @@ query). Question types by first word; "other" = no question word.
 * **RQ2, LLM expansion.** Expansion is the largest single gain for BM25 (+0.10 to +0.18 nDCG@10 on DL). GPT-3.5 is
   the best expander on DL, but our zero-shot Qwen3-4B prompt is best on dev and also the cheapest of our prompts.
   For BGE, expansion lowers dev MRR@10 but helps slightly on DL. Fine-tuning with LoRA makes Qwen write short,
-  query2doc-style passages; QLoRA saves 35% GPU memory at 2.4 times slower generation. Whether the fine-tuned
-  expansions retrieve better: **[TBD: from the 01 / 02b re-runs.]**
+  query2doc-style passages; QLoRA saves 35% GPU memory at 2.4 times slower generation. The fine-tuned expansions do
+  not retrieve better than prompting: good on dev for BM25, the weakest expansion on DL, and harmful for BGE
+  everywhere; LoRA and QLoRA retrieve equally well.
 * **RQ3, fusion.** RRF of two strong and different retrievers (BGE + SPLADE++) beats both on DL and raises recall;
   fusing with a weak run (BM25) hurts. On dev no fusion beats SPLADE++ at the top of the ranking.
 * **RQ4, reranking.** The cross-encoder improves every candidate list on dev, weak ones most, and after reranking the
@@ -534,22 +601,12 @@ vectors, run files, pseudo-documents, cross-encoder scores) live on Kaggle.
 - [2] N. Craswell, B. Mitra, E. Yilmaz, D. Campos, E. M. Voorhees. Overview of the TREC 2019 Deep Learning Track. TREC 2019.
 - [3] N. Craswell, B. Mitra, E. Yilmaz, D. Campos. Overview of the TREC 2020 Deep Learning Track. TREC 2020.
 - [4] S. Robertson, H. Zaragoza. The Probabilistic Relevance Framework: BM25 and Beyond. Foundations and Trends in IR, 2009.
-- [5] V. Lavrenko, W. B. Croft. Relevance-Based Language Models. SIGIR 2001.
-- [6] N. Abdul-Jaleel et al. UMass at TREC 2004: Novelty and HARD. TREC 2004 (RM3).
-- [7] T. Formal, B. Piwowarski, S. Clinchant. SPLADE: Sparse Lexical and Expansion Model for First Stage Ranking. SIGIR 2021.
-- [8] T. Formal, C. Lassance, B. Piwowarski, S. Clinchant. From Distillation to Hard Negative Sampling: Making Sparse Neural IR Models More Effective. SIGIR 2022.
-- [9] V. Karpukhin et al. Dense Passage Retrieval for Open-Domain Question Answering. EMNLP 2020.
-- [10] S. Xiao, Z. Liu, P. Zhang, N. Muennighoff. C-Pack: Packaged Resources to Advance General Chinese Embedding (BGE). arXiv:2309.07597, 2023.
-- [11] J. Lin et al. Pyserini: A Python Toolkit for Reproducible Information Retrieval Research with Sparse and Dense Representations. SIGIR 2021.
-- [12] L. Wang, N. Yang, F. Wei. Query2doc: Query Expansion with Large Language Models. EMNLP 2023.
-- [13] L. Gao, X. Ma, J. Lin, J. Callan. Precise Zero-Shot Dense Retrieval without Relevance Labels (HyDE). ACL 2023.
-- [14] G. V. Cormack, C. L. A. Clarke, S. Büttcher. Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods. SIGIR 2009.
-- [15] R. Nogueira, K. Cho. Passage Re-ranking with BERT. arXiv:1901.04085, 2019.
-- [16] W. Wang et al. MiniLM: Deep Self-Attention Distillation for Task-Agnostic Compression of Pre-Trained Transformers. NeurIPS 2020.
-- [17] E. J. Hu et al. LoRA: Low-Rank Adaptation of Large Language Models. ICLR 2022.
-- [18] T. Dettmers, A. Pagnoni, A. Holtzman, L. Zettlemoyer. QLoRA: Efficient Finetuning of Quantized LLMs. NeurIPS 2023.
-- [19] S. Cronen-Townsend, Y. Zhou, W. B. Croft. Predicting Query Performance. SIGIR 2002.
-- [20] A. Shtok, O. Kurland, D. Carmel, F. Raiber, G. Markovits. Predicting Query Performance by Query-Drift Estimation. ACM TOIS, 2012.
-- [21] D. Carmel, E. Yom-Tov. Estimating the Query Difficulty for Information Retrieval. Morgan & Claypool, 2010.
-- [22] S. Cronen-Townsend, Y. Zhou, W. B. Croft. A Framework for Selective Query Expansion. CIKM 2004.
-- [23] N. Arabzadeh, X. Yan, C. L. A. Clarke. Predicting Efficiency/Effectiveness Trade-offs for Dense vs. Sparse Retrieval Strategy Selection. CIKM 2021.
+- [5] T. Formal, C. Lassance, B. Piwowarski, S. Clinchant. From Distillation to Hard Negative Sampling: Making Sparse Neural IR Models More Effective. SIGIR 2022.
+- [6] S. Xiao, Z. Liu, P. Zhang, N. Muennighoff. C-Pack: Packaged Resources to Advance General Chinese Embedding (BGE). arXiv:2309.07597, 2023.
+- [7] J. Lin et al. Pyserini: A Python Toolkit for Reproducible Information Retrieval Research with Sparse and Dense Representations. SIGIR 2021.
+- [8] L. Wang, N. Yang, F. Wei. Query2doc: Query Expansion with Large Language Models. EMNLP 2023.
+- [9] G. V. Cormack, C. L. A. Clarke, S. Büttcher. Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods. SIGIR 2009.
+- [10] R. Nogueira, K. Cho. Passage Re-ranking with BERT. arXiv:1901.04085, 2019.
+- [11] E. J. Hu et al. LoRA: Low-Rank Adaptation of Large Language Models. ICLR 2022.
+- [12] T. Dettmers, A. Pagnoni, A. Holtzman, L. Zettlemoyer. QLoRA: Efficient Finetuning of Quantized LLMs. NeurIPS 2023.
+- [13] N. Arabzadeh, X. Yan, C. L. A. Clarke. Predicting Efficiency/Effectiveness Trade-offs for Dense vs. Sparse Retrieval Strategy Selection. CIKM 2021.

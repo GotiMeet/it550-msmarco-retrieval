@@ -124,7 +124,7 @@ our scores equal the published ones (Table 1).
 ### 4.3 LLM query expansion
 Each query gets a pseudo-document that is appended to it. For BM25 the original query is repeated n times before
 the pseudo-document, so the original words keep their weight (n ∈ {1, 3, 5, 10}, chosen on dev; n = 5 for q2d, as in
-the query2doc paper); for BGE the pseudo-document is simply appended.
+the query2doc paper, and n = 10 for qe1, qe2 and qe3); for BGE the pseudo-document is simply appended.
 
 | Id | Generator | Prompt |
 |---|---|---|
@@ -173,6 +173,7 @@ uses + reranking 100 passages. Component costs measured in our notebooks:
 | BM25 | ~165-300 ms | Kaggle CPU (single-thread equivalent) |
 | BM25 + RM3 | ~245-355 ms | Kaggle CPU (single-thread equivalent) |
 | BM25 + q2d (long query) | ~540 ms | Kaggle CPU (single-thread equivalent) |
+| BM25 + qe1/qe2/qe3 (n = 10, longer query) | ~690-780 ms | Kaggle CPU (single-thread equivalent) |
 | SPLADE++ (incl. query encoding) | ~1,350-1,500 ms | Kaggle CPU (single-thread equivalent) |
 | BGE (encode + exact search) | 14.9 ms | T4 GPU |
 | Pseudo-document qe1 / qe2 / qe3 | 1,550 / 830 / 1,190 ms | one T4 GPU, batch 16 (amortised) |
@@ -259,8 +260,10 @@ Table 2. Effect of each pseudo-document on BM25 and BGE.
 | Pipeline | dev MRR@10 | DL19 nDCG@10 | DL20 nDCG@10 |
 |---|---|---|---|
 | BM25 | 0.2314 | 0.4973 | 0.4876 |
-| BM25 + q2d (GPT-3.5) | 0.2558 | 0.6748 | 0.6374 |
-| BM25 + qe1 / qe2 / qe3 | [TBD: from the 01 re-run with irp-qe] | | |
+| BM25 + q2d (GPT-3.5) | 0.2558 | **0.6748** | **0.6374** |
+| BM25 + qe1 (few-shot) | 0.2709 | 0.6252 | 0.5991 |
+| BM25 + qe2 (zero-shot) | **0.2735** | 0.6474 | 0.6012 |
+| BM25 + qe3 (BM25-grounded) | 0.2537 | 0.6219 | 0.5841 |
 | BM25 + qeft / qeft4 | [TBD: from 03b + 01 re-run] | | |
 | BGE | **0.3538** | 0.7016 | 0.6768 |
 | BGE + q2d (GPT-3.5) | 0.3283 | 0.6996 | 0.6872 |
@@ -269,7 +272,12 @@ Table 2. Effect of each pseudo-document on BM25 and BGE.
 | BGE + qe3 (BM25-grounded) | 0.3049 | 0.6982 | **0.7250** |
 
 * For BM25, expansion is the single largest gain we see: GPT-3.5 pseudo-documents add +0.18 nDCG@10 on DL19 and
-  +0.15 on DL20. [TBD: our Qwen prompts vs GPT-3.5 for BM25.]
+  +0.15 on DL20, and our Qwen pseudo-documents add +0.10 to +0.15. On MS MARCO dev our zero-shot and few-shot Qwen
+  prompts beat GPT-3.5 (0.2735 / 0.2709 vs 0.2558 MRR@10), but on DL19/DL20 GPT-3.5 is clearly better (0.6748 /
+  0.6374 vs 0.6474 / 0.6012 for qe2), so dev and DL disagree here too. Zero-shot (qe2) is our best prompt and also the
+  cheapest to generate. Qwen pseudo-documents need the original query repeated 10 times (GPT-3.5: 5); with only one
+  repetition every Qwen expansion is worse than no expansion on dev (MRR@10 0.175-0.225 vs 0.231), i.e. the
+  generated text alone drifts away from the query.
 * For BGE, every expansion **lowers** dev MRR@10 (by 0.025-0.049; the same on rtrain), so dev selection keeps plain
   BGE. On DL the zero-shot (qe2) and BM25-grounded (qe3) prompts help a little (up to +0.048 nDCG@10 and +0.06 R@1000
   on DL20), and our zero-shot Qwen is as good as or better than GPT-3.5 query2doc there. A likely reason for the

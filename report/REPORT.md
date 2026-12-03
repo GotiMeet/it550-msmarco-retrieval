@@ -144,12 +144,14 @@ a large closed model into a small open one). Training pairs: 2,000 MS MARCO trai
 pseudo-documents from the query2doc release (seed 42; the 4 few-shot examples of qe1 excluded), plus 200 held out
 for a validation loss. Settings: LoRA rank 16, alpha 32, dropout 0.05, on all attention and MLP projections
 (q, k, v, o, gate, up, down); AdamW, learning rate 2e-4 with linear decay and 5% warm-up, effective batch 16
-(4 × 4 gradient accumulation), 1 epoch, sequences up to 320 tokens; one T4 GPU.
+(4 × 4 gradient accumulation), 1 epoch (125 optimizer steps), sequences up to 320 tokens, gradient checkpointing;
+one T4 GPU. The adapters have 33.0M trainable parameters (0.81% of the 4.06B in the model).
 * **LoRA (`lora16`)**: frozen base model in fp16, adapters trained in fp32 with fp16 autocast.
 * **QLoRA (`qlora4`)**: frozen base model quantised to 4-bit NF4 with double quantisation, fp16 compute.
 
-We compare the two on GPU memory, time per training step, validation loss and the retrieval quality of the
-resulting expansions. **[TBD: from notebook 03b (both modes) and the re-runs of 01 / 02b with qeft, qeft4.]**
+The fine-tuned model then writes one pseudo-document per query with the same decoding as qe1-qe3 (greedy, at most 128
+new tokens). We compare the two modes on GPU memory, time per training step, validation loss, generation speed and
+the retrieval quality of the resulting expansions (Section 6.3).
 
 ### 4.5 Fusion
 Reciprocal rank fusion [14]: score(p) = Σ over runs of 1 / (60 + rank of p in that run), with the constant 60 fixed
@@ -294,8 +296,36 @@ Pseudo-document statistics (Qwen3-4B, 128-token limit):
 | qe3 BM25-grounded | 93.5 | 54% | 1.19 |
 
 ### 6.3 LoRA vs QLoRA (RQ2, fine-tuning)
-[TBD: from notebook 03b: trainable parameters, peak GPU memory, seconds per step, training time, validation loss,
-generation speed, and the retrieval quality of qeft vs qeft4.]
+
+Table 3. Fine-tuning Qwen3-4B on 2,000 query2doc pairs (one T4 GPU, same settings for both modes, Section 4.4).
+
+| | LoRA (`lora16`, qeft) | QLoRA (`qlora4`, qeft4) |
+|---|---|---|
+| GPU memory after loading the model | 8.23 GB | **3.59 GB** |
+| Peak GPU memory during training | 10.49 GB | **6.79 GB** |
+| Seconds per training step | **5.6** | 6.7 |
+| Training time (125 steps) | **11.7 min** | 13.9 min |
+| Validation loss, start → end | 2.888 → **1.314** | 2.731 → 1.334 |
+| Generation, GPU seconds per query | **0.49** | 1.17 |
+| Words per pseudo-document | 58.3 | 58.4 |
+| Pseudo-documents hitting the 128-token limit | 1.9% | 2.4% |
+
+* **QLoRA trades speed for memory.** Storing the frozen weights in 4-bit cuts peak GPU memory by 35% (10.5 → 6.8 GB),
+  but each training step is 19% slower and generation is 2.4 times slower, because the 4-bit weights are
+  de-quantised on every forward pass. Its validation loss ends slightly higher (1.334 vs 1.314).
+* **For a 4B model QLoRA is not needed:** 16-bit LoRA already fits a 16 GB T4 with room to spare. QLoRA pays off only
+  for larger models (e.g. an 8B model, about 16 GB in fp16, would not fit a T4 with 16-bit LoRA).
+* **Most of the learning happens early.** About 98% of the drop in validation loss happens in the first 25 of 125
+  steps (LoRA: 2.888 → 1.339 at step 25), which suggests that far fewer training pairs might suffice (not tested).
+* **Fine-tuning changes the style.** The fine-tuned pseudo-documents are short like GPT-3.5's (about 58 words) and
+  are rarely cut off (2%), whereas the prompted ones are about 90 words and 54-64% hit the 128-token limit (Section
+  6.2). Being shorter, LoRA generation (0.49 s per query) is also cheaper than our cheapest prompt (qe2, 0.83 s).
+* **Fine-tuning does not stop hallucination.** For the query "define hin" (a hin is an ancient Hebrew unit of
+  liquid volume) the LoRA model writes that a hin is a metric unit "equal to 1/1000 of a liter, or 1000
+  milliliters" (wrong and self-contradictory), and the QLoRA model calls it a traditional Chinese medicine. On
+  common queries ("do goldfish grow", "define visceral?") the two models write almost the same correct passage.
+
+Retrieval quality of the fine-tuned expansions (BM25 / BGE + qeft / qeft4): **[TBD: from the 01 / 02b re-runs.]**
 
 ### 6.4 Fusion (RQ3)
 [TBD: from notebook 05 (`05_rq_tables.md`, RQ3).]

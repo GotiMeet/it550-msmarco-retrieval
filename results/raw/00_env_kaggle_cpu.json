@@ -1,0 +1,3 @@
+{"python": "3.13.18", "cpus": 4, "ram_total_gb": 32.9, "ram_free_gb": 31.3,
+ "disk_free_gb /kaggle/working": 20.9, "disk_total_gb /kaggle/working": 21,
+ "disk_free_gb /tmp/irp": 2697.8, "disk_total_gb /tmp/irp": 8758.4, "torch": "2.11.0+cpu", "gpus": []}

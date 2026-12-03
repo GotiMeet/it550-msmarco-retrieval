@@ -1,0 +1,16 @@
+{
+ "source": "https://rgw.cs.uwaterloo.ca/pyserini/indexes/faiss/faiss-flat.msmarco-v1-passage.bge-base-en-v1.5.20240107.tar.gz",
+ "model": "BAAI/bge-base-en-v1.5",
+ "rows": 8841823,
+ "dims": 768,
+ "dtype": "float16",
+ "query_prefix": "Represent this sentence for searching relevant passages: ",
+ "similarity": "inner product of normalised vectors",
+ "norms_sample": [0.9999282360076904, 0.9999998807907104, 1.0000585317611694],
+ "check_dl": {
+  "dl19": {"nDCG@10": 0.7016, "MRR@10": 0.8372, "R@100": 0.6093, "R@1000": 0.8427, "MAP": 0.4485},
+  "dl20": {"nDCG@10": 0.6768, "MRR@10": 0.787, "R@100": 0.715, "R@1000": 0.8547, "MAP": 0.4628}
+ },
+ "timings_s": {"download BGE Faiss index": 1404.7, "stream + convert to fp16": 347.4,
+               "dense search dl19 (CPU, exact, 8.8M passages)": 57.4, "dense search dl20 (CPU, exact, 8.8M passages)": 42.1}
+}

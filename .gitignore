@@ -1,0 +1,29 @@
+# Large data and model files live on Kaggle (datasets / notebook outputs), never in Git
+*.npy
+*.tar.gz
+*.zip
+*.parquet
+*.pt
+*.safetensors
+collection.tsv
+
+# Local test and scratch folders
+work/
+outputs*/
+inputs/
+
+# Python / Jupyter clutter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings (personal)
+.claude/settings.local.json

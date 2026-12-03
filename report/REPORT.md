@@ -115,7 +115,8 @@ rtrain 0.183). All systems are compared on the same queries, so comparisons stay
 
 ### 4.2 Dense retrieval
 **BGE-base-en-v1.5** [10] with Pyserini's prebuilt passage vectors (768 dimensions, normalised, so inner product =
-cosine similarity). The fp32 index (25 GB) does not fit in Kaggle's RAM, so we stream it once and store the vectors in
+cosine similarity). The fp32 index (25 GB download, 27 GB unpacked) is too large to hold in Kaggle's 33 GB of RAM next
+to everything else, so we stream it once and store the vectors in
 fp16 (13.6 GB), then search *exactly* (every passage is scored; no approximate index) in shards. Queries get BGE's
 instruction prefix "Represent this sentence for searching relevant passages: ". The fp16 conversion loses nothing:
 our scores equal the published ones (Table 1).
@@ -169,13 +170,16 @@ uses + reranking 100 passages. Component costs measured in our notebooks:
 
 | Component | Estimated cost per query | Hardware |
 |---|---|---|
-| BM25 | ~165-300 ms | Kaggle CPU, 4 threads |
-| BM25 + RM3 | ~245-355 ms | Kaggle CPU |
-| BM25 + q2d (long query) | ~540 ms | Kaggle CPU |
-| SPLADE++ (incl. query encoding) | ~1,350-1,500 ms | Kaggle CPU |
+| BM25 | ~165-300 ms | Kaggle CPU (single-thread equivalent) |
+| BM25 + RM3 | ~245-355 ms | Kaggle CPU (single-thread equivalent) |
+| BM25 + q2d (long query) | ~540 ms | Kaggle CPU (single-thread equivalent) |
+| SPLADE++ (incl. query encoding) | ~1,350-1,500 ms | Kaggle CPU (single-thread equivalent) |
 | BGE (encode + exact search) | 14.9 ms | T4 GPU |
-| Pseudo-document qe1 / qe2 / qe3 | 1,550 / 830 / 1,190 ms | one T4 GPU |
+| Pseudo-document qe1 / qe2 / qe3 | 1,550 / 830 / 1,190 ms | one T4 GPU, batch 16 (amortised) |
 | Cross-encoder, 100 passages | **[TBD: from notebook 04]** | T4 GPU |
+
+The sparse costs are wall time × 4 threads / number of queries, i.e. single-thread-equivalent CPU time per query.
+The pseudo-document costs are GPU time per query amortised over batches of 16 queries, not single-query latency.
 
 For q2d (made with the GPT-3.5 API, which we cannot time) we use our few-shot generation time (qe1) as a stand-in.
 These are estimates for comparing pipelines, not production latencies (sparse times include Java start-up on small
@@ -196,7 +200,7 @@ prediction. Features are known *before* running the expensive pipelines (BM25 al
   the BGE search too, so its cost is added.
 
 Models: ridge regression or a small gradient-boosted tree ensemble, trained on rtrain; model type and feature set
-chosen on dev. The **oracle** picks the truly best candidate per query: an upper bound that no real router reaches,
+chosen on dev (by dev MRR@10, the same criterion as the best fixed pipeline). The **oracle** picks the truly best candidate per query: an upper bound that no real router reaches,
 reported for reference only.
 
 ## 5. Experimental setup
@@ -307,8 +311,8 @@ with t-tests and win/tie/loss.]
   several GPU stages ran in interactive sessions.
 * **Optimistic dev winner.** With hundreds of pipelines compared on 300 dev queries, the dev winner's dev score is
   partly luck; the DL19/DL20 numbers are the honest estimate.
-* **Small test sets.** DL19 and DL20 have 43 and 54 queries, so differences of about 0.02 nDCG@10 are usually not
-  significant.
+* **Small test sets.** DL19 and DL20 have 43 and 54 queries, so small differences (a few hundredths of nDCG@10) are
+  often not significant; we report paired t-test p-values in Section 6.6.
 * **Dev vs DL disagree** on whether expansion helps dense retrieval (Section 6.2), so choices made on dev may not be
   the best choices on DL.
 * **Cost estimates** mix CPU and GPU timings and use our own generation time as a stand-in for the GPT-3.5 API.

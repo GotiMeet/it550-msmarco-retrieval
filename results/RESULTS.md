@@ -120,6 +120,42 @@ the Kaggle CPU, includes Java start-up on small sets): BM25 ~165-300, RM3 ~245-3
 ~1,350-1,500. Chosen settings (dev): RM3 fb_docs 5, fb_terms 10, original weight 0.7; query repeated 5 times for
 BM25+q2d (the same n the query2doc paper used).
 
+**Why run 2 missed them (found 2026-12-04):** the 01 notebook on Kaggle still held an old copy of the code that
+looked for expansion files only two folder levels deep, while Kaggle mounts datasets three levels deep
+(`/kaggle/input/datasets/<user>/<name>`). The current code searches recursively. Run 3 used it.
+
+### 4c. BM25 with every expansion (01, run 3, 2026-12-04)
+Kaggle 01_sparse Version #3 (2,864 s; log: `expansion sets found: q2d, qe1, qe2, qe3`, 1,397 each). Raw:
+`raw/01_sparse_results_run3.csv`, `raw/01_sparse_costs_run3.csv`, `raw/01_qe_n_grid_dev_run3.csv`,
+`raw/01_settings_run3.json`. BM25, RM3, SPLADE++ and BM25+q2d are identical to run 1 (the code is deterministic).
+
+Expanded query = original query repeated n times + pseudo-document; n chosen on dev from {1, 3, 5, 10}.
+
+| Pipeline | n (dev) | dev MRR@10 | dev nDCG@10 | rtrain MRR@10 | DL19 nDCG@10 | DL20 nDCG@10 | DL19 R@1000 | DL20 R@1000 |
+|---|---|---|---|---|---|---|---|---|
+| BM25 (no expansion) | - | 0.2314 | 0.2778 | 0.1834 | 0.4973 | 0.4876 | 0.7450 | 0.8031 |
+| BM25 + q2d (GPT-3.5) | 5 | 0.2558 | 0.3094 | 0.2067 | **0.6748** | **0.6374** | **0.8708** | 0.8760 |
+| BM25 + qe1 (Qwen few-shot) | 10 | 0.2709 | 0.3196 | 0.2067 | 0.6252 | 0.5991 | 0.8313 | 0.8737 |
+| BM25 + qe2 (Qwen zero-shot) | 10 | **0.2735** | **0.3220** | 0.2079 | 0.6474 | 0.6012 | 0.8444 | 0.8667 |
+| BM25 + qe3 (Qwen BM25-grounded) | 10 | 0.2537 | 0.3099 | **0.2140** | 0.6219 | 0.5841 | 0.8223 | **0.8850** |
+
+**Findings:**
+* Every expansion helps BM25 a lot, on every query set: +0.02-0.04 MRR@10 on dev/rtrain and +0.12-0.18 nDCG@10 on
+  DL19/DL20. Expansion is the biggest single gain for BM25.
+* **Our small open model is competitive with GPT-3.5 on MS MARCO, but not on TREC DL.** On dev, Qwen zero-shot
+  (qe2) and few-shot (qe1) beat GPT-3.5 query2doc (0.2735 / 0.2709 vs 0.2558 MRR@10); on rtrain all four are within
+  0.007. On DL19/DL20, GPT-3.5 is clearly best (0.6748 / 0.6374), Qwen qe2 next (0.6474 / 0.6012).
+  The dev winner (qe2) is not the DL winner: another dev-vs-DL disagreement, as for BGE in step 4a.
+* Among our prompts, **zero-shot (qe2) is best on dev and DL and also the cheapest to generate** (0.83 GPU-s per
+  query vs 1.55 for few-shot). Showing BM25 results to the LLM (qe3) does not help the top 10, though it gives the
+  best R@1000 on DL20 and the best rtrain MRR@10.
+* Qwen pseudo-documents need **more weight on the original query** (n = 10 chosen for all three) than GPT-3.5's
+  (n = 5): with n = 1 every Qwen expansion is worse than no expansion on dev (MRR@10 0.175-0.225 vs 0.231), i.e. the
+  generated text alone drifts away from the query. GPT-3.5's text drifts less.
+* Cost (single-thread-equivalent CPU ms per query, `raw/01_sparse_costs_run3.csv`): BM25 ~150-380, RM3 ~250-310,
+  BM25+q2d ~520-575, BM25+qe (n = 10, longer queries) ~690-780, SPLADE++ ~1,250-1,410; plus generating the
+  pseudo-document (step 3).
+
 ## Step 5: Fusion and cross-encoder reranking (notebook 04, pending)
 
 ## Step 6: Fine-tuning (notebooks 03b LoRA / QLoRA, 04b cross-encoder; optional, pending)

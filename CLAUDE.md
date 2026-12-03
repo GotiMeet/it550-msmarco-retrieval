@@ -144,10 +144,14 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 - CE and LoRA fine-tuning: how many train queries/pairs (decide in 04 / 03b from time per step).
 
 ## Status (update after every task)
-- [x] 00 setup/data   - [ ] 01 sparse (rerun WITH irp-qe still needed)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
+- [x] 00 setup/data   - [x] 01 sparse (run 3: q2d, qe1-qe3)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
 - [x] 03 expansion (interactive run -> dataset irp-qe)    - [ ] 03b LoRA   - [ ] 04 rerank/fine-tune   - [ ] 05 combine/router/eval   - [ ] report
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-04: 01_sparse v3 done (2864 s, all 4 expansion sets). BM25+qe: dev MRR@10 qe2 .2735, qe1 .2709,
+  q2d .2558, qe3 .2537 (n=10 for Qwen, 5 for q2d); DL19/DL20 nDCG@10 q2d .6748/.6374 best, qe2 .6474/.6012.
+  Recorded in RESULTS.md step 4c + results/raw/*_run3.*. Attached 01 v3 output to 04_fusion_rerank and
+  started Version #1 on GPU T4 x2 (not queued). Next: record 04, attach 01 + 04 outputs to 05.
 - 2026-12-04: Poojan's 03b failed in get_peft_model: new peft rejects Kaggle's preinstalled torchao 0.10
   (ImportError). Fix: 03b install cell now runs `%pip uninstall -y -q torchao` before installing peft.
   Added irlib.with_retries (3 tries, 60 s apart; also retries when Pyserini returns None) around the

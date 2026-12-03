@@ -12,7 +12,10 @@ query2doc pseudo-documents, three prompts of our own with Qwen3-4B, and Qwen3-4B
 imitate query2doc), reciprocal rank fusion and cross-encoder reranking. Every choice is made on a 300-query MS MARCO
 dev set; TREC DL19 and DL20 are used once, for the final test. We then ask whether one fixed pipeline is best, or
 whether a query-level router that picks a pipeline per query does better for its cost.
-**[TBD: from notebook 05: one-sentence answer with the headline numbers.]**
+The best fixed pipeline chosen on dev, reciprocal rank fusion of BGE and BM25+RM3 reranked by a cross-encoder, reaches
+0.748 nDCG@10 on DL19+DL20 at about 342 ms per query (+0.26 over BM25); an LLM-expanded fusion scores higher on DL
+(0.770, p = 0.065) at six times the cost but is not chosen on dev, and our router does not beat the fixed pipeline
+(0.744, p = 0.30) although an oracle router shows large headroom (0.808) (prelim.).
 
 ## 1. Introduction
 
@@ -179,7 +182,7 @@ uses + reranking 100 passages. Component costs measured in our notebooks:
 | SPLADE++ (incl. query encoding) | ~1,350-1,500 ms | Kaggle CPU (single-thread equivalent) |
 | BGE (encode + exact search) | 14.9 ms | T4 GPU |
 | Pseudo-document qe1 / qe2 / qe3 | 1,550 / 830 / 1,190 ms | one T4 GPU, batch 16 (amortised) |
-| Cross-encoder, 100 passages | **[TBD: from notebook 04]** | T4 GPU |
+| Cross-encoder, 100 passages | ~46 ms | two T4 GPUs |
 
 The sparse costs are wall time × 4 threads / number of queries, i.e. single-thread-equivalent CPU time per query.
 The pseudo-document costs are GPU time per query amortised over batches of 16 queries, not single-query latency.
@@ -328,27 +331,189 @@ Table 3. Fine-tuning Qwen3-4B on 2,000 query2doc pairs (one T4 GPU, same setting
 Retrieval quality of the fine-tuned expansions (BM25 / BGE + qeft / qeft4): **[TBD: from the 01 / 02b re-runs.]**
 
 ### 6.4 Fusion (RQ3)
-[TBD: from notebook 05 (`05_rq_tables.md`, RQ3).]
+
+We fused all 66 pairs of the 12 first-stage runs and 30 triples (one BM25-type run, SPLADE++, one BGE-type run),
+96 fusions in total.
+
+Table 4. Fusion vs its parts.
+
+| Run | dev MRR@10 | dev R@100 | DL19 nDCG@10 | DL20 nDCG@10 |
+|---|---|---|---|---|
+| BM25 | 0.2314 | 0.7292 | 0.4973 | 0.4876 |
+| BGE | 0.3538 | 0.9283 | 0.7016 | 0.6768 |
+| SPLADE++ | **0.4012** | 0.9333 | 0.7308 | 0.7197 |
+| rrf(bge, bm25) | 0.3370 | 0.9092 | 0.6765 | 0.6251 |
+| rrf(bge, splade) | 0.3919 | **0.9417** | 0.7539 | 0.7407 |
+| rrf(bge+qe2, splade) | 0.3867 | 0.9367 | **0.7759** | **0.7650** |
+
+* **Fusing two strong, different retrievers helps on DL:** rrf(bge, splade) beats both of its parts on DL19 and
+  DL20 (0.7539 / 0.7407 vs SPLADE++ 0.7308 / 0.7197), and adding the zero-shot Qwen expansion to the BGE side gives
+  the best DL numbers of the whole study (0.7759 / 0.7650).
+* **On dev, no fusion beats SPLADE++ alone** at the top of the ranking (best fusion 0.3919 vs 0.4012 MRR@10).
+* **Fusing with a weak run hurts:** rrf(bge, bm25) is worse than BGE alone on every set (DL20 0.6251 vs 0.6768).
+* **Fusion mainly raises recall** (dev R@100 up to 0.947 vs 0.933 for SPLADE++), i.e. it gives a reranker more
+  relevant passages to work with.
 
 ### 6.5 Reranking (RQ4)
-[TBD: from notebook 05 (`05_rq_tables.md`, RQ4): candidate R@100 before reranking vs nDCG@10 after.]
+
+The cross-encoder rescored a pool of 544,485 (query, passage) pairs, the union of the top 100 of all 108 lists
+(12 first-stage runs + 96 fusions), about 390 passages per query. Reranking 100 passages costs about 46 ms per query
+on two T4 GPUs.
+
+Table 5. Candidate lists before → after cross-encoder reranking of their top 100.
+
+| Candidates | dev R@100 | dev MRR@10 | DL19 nDCG@10 | DL20 nDCG@10 |
+|---|---|---|---|---|
+| BM25 | 0.7292 | 0.2314 → 0.3845 | 0.4973 → 0.7315 | 0.4876 → 0.6793 |
+| BGE | 0.9283 | 0.3538 → 0.4147 | 0.7016 → 0.7463 | 0.6768 → 0.7449 |
+| SPLADE++ | 0.9333 | 0.4012 → **0.4154** | 0.7308 → 0.7495 | 0.7197 → 0.7439 |
+| rrf(bge, splade) | **0.9417** | 0.3919 → **0.4154** | **0.7539** → 0.7481 | 0.7407 → 0.7435 |
+| BM25 + qe1 | 0.7933 | 0.2709 → 0.3997 | - | - |
+| BM25 + q2d | 0.7708 | 0.2558 → 0.3902 | - | - |
+
+* **Reranking helps every candidate list on dev, and weak lists most:** BM25 +0.153 MRR@10, BGE +0.061, SPLADE++
+  +0.014. On DL it lifts every single retriever to about 0.68-0.75 nDCG@10 (BM25 +0.23 on DL19), but it does not
+  improve the already strong fusion rrf(bge, splade) (-0.006 / +0.003).
+* **After reranking, quality follows the candidates' recall:** the reranker can only reorder what the first stage
+  found, so lists with R@100 ≈ 0.93-0.94 end at 0.415 MRR@10 and BM25 (R@100 0.73) at 0.385.
+* **Expansion matters much less with a reranker:** BM25+qe1 is 0.040 MRR@10 above BM25 before reranking but only
+  0.015 above after it.
 
 ### 6.6 Best fixed pipeline vs router (RQ5)
-[TBD: from notebook 05: dev leaderboard top 10 with cost; quality-vs-cost plot; router table; final DL19/DL20 table
-with t-tests and win/tie/loss.]
+
+Notebook 05 evaluated 216 pipelines (108 candidate lists, each with and without reranking).
+
+Table 6. Dev leaderboard, top 5 of 216 by MRR@10 (cost = estimated ms per query, Section 4.7). (prelim.)
+
+| Pipeline | dev MRR@10 | dev nDCG@10 | cost ms |
+|---|---|---|---|
+| rrf(bge, rm3) > ce | **0.4174** | 0.4835 | 342 |
+| rrf(bge+qe2, rm3) > ce | 0.4173 | 0.4835 | 1,168 |
+| rrf(bm25+qe2, splade, bge+qe2) > ce | 0.4171 | 0.4819 | 2,945 |
+| rrf(bm25+qe2, splade, bge+qe3) > ce | 0.4171 | 0.4818 | 4,132 |
+| rrf(bge, bm25) > ce | 0.4169 | 0.4824 | 283 |
+
+All of the top 25 are reranked pipelines and lie within 0.002 MRR@10 of each other: once the cross-encoder reorders a
+good top 100, the candidate list barely matters on dev. Among such near-ties the cheap pipelines without an LLM
+(283-342 ms) are the sensible choice, and the rule "highest dev MRR@10, ties → cheaper" picks
+**rrf(bge, rm3) > ce** as the best fixed pipeline.
+
+Table 7. Final test on DL19 + DL20 (97 queries). Each system is chosen on dev; p = paired t-test on nDCG@10 against
+the best fixed pipeline; win/tie/loss = queries where the system is better / equal / worse than the best fixed one.
+
+| System (chosen on dev) | DL19 nDCG@10 | DL20 nDCG@10 | both | p vs best fixed | win/tie/loss | cost ms |
+|---|---|---|---|---|---|---|
+| BM25 (baseline) | 0.4973 | 0.4876 | 0.4919 | 1.8e-16 | 14/0/83 | 222 |
+| best without LLM or CE: SPLADE++ | 0.7308 | 0.7197 | 0.7246 | 0.004 | 32/9/56 | 1,304 |
+| **best fixed = best with CE, no LLM: rrf(bge, rm3) > ce** (prelim.) | 0.7506 | 0.7455 | 0.7478 | - | - | 342 |
+| best with LLM, no CE: rrf(bge+qe2, splade) | **0.7759** | **0.7650** | **0.7698** | 0.065 | 49/8/40 | 2,145 |
+| router (ridge + dense features) (prelim.) | 0.7447 | 0.7427 | 0.7436 | 0.30 | 10/71/16 | 877 |
+| oracle over the 4 router candidates (upper bound) | 0.8035 | 0.8122 | 0.8084 | 1.5e-8 | 59/38/0 | 1,225 |
+
+Table 8. Router selection on dev (trained on rtrain; candidates BM25, SPLADE++, rrf(bge, rm3) > ce and
+rrf(bge+qe2, splade); the best fixed pipeline is also the best "with CE, no LLM", so there are 4 distinct
+candidates). (prelim.)
+
+| Router | dev MRR@10 | dev nDCG@10 | mean cost ms | choices on the 300 dev queries |
+|---|---|---|---|---|
+| **ridge + dense features** | **0.4160** | **0.4801** | 877 | best fixed 210, SPLADE++ 80, LLM fusion 7, BM25 3 |
+| ridge | 0.4111 | 0.4743 | 759 | best fixed 242, SPLADE++ 48, LLM fusion 7, BM25 3 |
+| gradient-boosted trees + dense | 0.3913 | 0.4580 | 1,225 | best fixed 138, SPLADE++ 110, LLM fusion 49, BM25 3 |
+| gradient-boosted trees | 0.3896 | 0.4535 | 1,132 | best fixed 151, SPLADE++ 110, LLM fusion 36, BM25 3 |
+
+* **Best fixed pipeline** (prelim.): BGE and BM25+RM3 fused, then reranked: 0.748 nDCG@10 on DL19+DL20 at about
+  342 ms per query. That is +0.256 over BM25 (p < 1e-15) and +0.023 over the best single retriever SPLADE++
+  (p = 0.004), at about a quarter of SPLADE++'s cost.
+* **The best system on DL is not the dev choice.** The LLM-expanded fusion rrf(bge+qe2, splade), without reranking,
+  scores 0.770 (+0.022, p = 0.065, not significant at 0.05) at about 6 times the cost. Dev did not pick it (dev
+  MRR@10 0.3867): the same dev-vs-DL disagreement about expansion as in Section 6.2.
+* **The router does not beat the best fixed pipeline** (prelim.): 0.744 vs 0.748 (p = 0.30) at 2.6 times the cost.
+  On dev it already scored slightly below the best fixed pipeline (0.4160 vs 0.4174 MRR@10), and on DL it ties with
+  it on 71 of 97 queries, wins 10 and loses 16. Simple ridge regression beat gradient-boosted trees, and the
+  "+dense" features helped a little.
+* **The oracle shows large headroom:** picking the truly best of the 4 candidates per query would give 0.808 nDCG@10
+  (+0.061; dev MRR@10 0.542 vs 0.417). The best pipeline really does differ from query to query, but our cheap
+  features (query words, word rarity, BM25 and BGE score shape) cannot predict which one. This is a negative
+  result for RQ5.
 
 ### 6.7 Which queries gain (RQ6)
-[TBD: from notebook 05: gains by query type.]
+
+Table 9. Mean nDCG@10 difference per query type on MS MARCO rtrain + dev (1,300 queries; one judged passage per
+query). Question types by first word; "other" = no question word.
+
+| Query type | queries | BGE vs BM25 | BM25+qe2 vs BM25 | BGE+q2d vs BGE | rrf(bge, splade) vs BGE | best fixed vs BM25 (prelim.) |
+|---|---|---|---|---|---|---|
+| what | 492 | +0.166 | +0.033 | -0.052 | +0.044 | +0.224 |
+| how | 182 | +0.199 | +0.060 | -0.041 | +0.033 | +0.248 |
+| where | 57 | +0.222 | +0.035 | -0.068 | +0.052 | +0.266 |
+| who | 56 | +0.241 | +0.032 | -0.036 | +0.053 | +0.318 |
+| is | 45 | -0.023 | -0.053 | -0.039 | +0.028 | +0.046 |
+| when | 37 | +0.186 | +0.063 | -0.046 | +0.030 | +0.229 |
+| definition | 30 | +0.208 | +0.044 | -0.109 | -0.022 | +0.245 |
+| which | 21 | +0.049 | -0.008 | -0.061 | +0.059 | +0.116 |
+| define | 15 | **+0.342** | **+0.083** | -0.114 | +0.031 | **+0.355** |
+| can | 14 | +0.193 | +0.038 | -0.062 | +0.040 | +0.258 |
+| does | 14 | +0.077 | -0.049 | -0.130 | +0.037 | +0.158 |
+| why | 13 | +0.127 | -0.007 | -0.004 | +0.018 | +0.151 |
+| do | 9 | -0.074 | +0.059 | +0.058 | +0.102 | +0.144 |
+| other | 315 | +0.169 | +0.028 | -0.035 | +0.046 | +0.234 |
+| 1-3 words | 167 | +0.228 | +0.018 | -0.073 | +0.025 | +0.276 |
+| 4-6 words | 678 | +0.166 | +0.033 | -0.046 | +0.046 | +0.232 |
+| 7+ words | 455 | +0.153 | +0.037 | -0.040 | +0.040 | +0.205 |
+
+* **Dense retrieval gains most on definitions and "who" / "where" questions** (BGE vs BM25 +0.21 to +0.34), where
+  the answer passage often uses different words than the query. It gains nothing on yes/no questions starting with
+  "is" or "do" (-0.02 / -0.07).
+* **Yes/no questions are the hard case** for every method: there expansion of BM25 hurts ("is" -0.053, "does"
+  -0.049; the LLM writes an answer that may take the wrong side), and the best fixed pipeline gains least ("is"
+  +0.046, vs +0.22 or more for most other types).
+* **GPT-3.5 expansion hurts BGE on 13 of 14 query types** on MS MARCO, most on "does" (-0.130), "define" (-0.114)
+  and "definition" (-0.109); only the 9 "do" queries gain.
+* **Fusing SPLADE++ into BGE helps almost every type** (all except "definition", -0.022).
+* **Short queries gain most:** BGE and the best fixed pipeline improve over BM25 most for 1-3 word queries (+0.228 /
+  +0.276) and least for 7+ words (+0.153 / +0.205); BM25 with expansion shows the opposite trend (+0.018 vs +0.037).
+* Several groups are small (9-21 queries), so their numbers are noisy; the large groups (what, how, other, length
+  bins) are reliable.
 
 ## 7. Discussion
-[TBD: from notebook 05: short answers to RQ1-RQ6.]
+
+* **RQ1, sparse vs dense.** Dense BGE beats BM25 by about 0.20 nDCG@10 on DL and 0.12 MRR@10 on dev, but the learned
+  sparse SPLADE++ is the best single retriever on every set (0.731 / 0.720 on DL19 / DL20). Dense gains are largest
+  for definitions and "who" / "where" questions and small or negative for yes/no questions.
+* **RQ2, LLM expansion.** Expansion is the largest single gain for BM25 (+0.10 to +0.18 nDCG@10 on DL). GPT-3.5 is
+  the best expander on DL, but our zero-shot Qwen3-4B prompt is best on dev and also the cheapest of our prompts.
+  For BGE, expansion lowers dev MRR@10 but helps slightly on DL. Fine-tuning with LoRA makes Qwen write short,
+  query2doc-style passages; QLoRA saves 35% GPU memory at 2.4 times slower generation. Whether the fine-tuned
+  expansions retrieve better: **[TBD: from the 01 / 02b re-runs.]**
+* **RQ3, fusion.** RRF of two strong and different retrievers (BGE + SPLADE++) beats both on DL and raises recall;
+  fusing with a weak run (BM25) hurts. On dev no fusion beats SPLADE++ at the top of the ranking.
+* **RQ4, reranking.** The cross-encoder improves every candidate list on dev, weak ones most, and after reranking the
+  ranking quality follows the candidates' recall. With a reranker, expansion and the choice of candidate list matter
+  much less: the top 25 dev pipelines are within 0.002 MRR@10.
+* **RQ5, fixed pipeline vs router** (prelim.). The best fixed pipeline, rrf(bge, rm3) > ce, gives 0.748 nDCG@10 on
+  DL at about 342 ms per query. Our router is not better (0.744) and costs 2.6 times more, although an oracle
+  router would reach 0.808. The headroom is real, but cheap pre-retrieval features cannot find it. The best DL
+  system, LLM-expanded fusion without reranking (0.770), costs 6 times more and is not significantly better
+  (p = 0.065).
+* **RQ6, which queries gain.** Dense retrieval and the best pipeline help short and definitional queries most;
+  yes/no questions gain least, and there expansion even hurts BM25. Expansion hurts BGE on MS MARCO for nearly every
+  query type.
+* **Dev and DL disagree about expansion**, for BGE (Section 6.2) and for the best overall system (Section 6.6). MS
+  MARCO dev has about one judged passage per query and MRR@10 punishes any drift from it; DL judges many passages
+  per query on a graded scale and rewards broader queries. Choices made on MS MARCO dev are therefore conservative
+  about expansion.
 
 ## 8. Limitations
 
 * **Kaggle GPU access** was the main practical bottleneck: GPU commits queued for up to a day and were cancelled, so
   several GPU stages ran in interactive sessions.
 * **Optimistic dev winner.** With hundreds of pipelines compared on 300 dev queries, the dev winner's dev score is
-  partly luck; the DL19/DL20 numbers are the honest estimate.
+  partly luck; the DL19/DL20 numbers are the honest estimate. The dev winner is within 0.002 MRR@10 of 25 other
+  pipelines, so "best fixed" is really a near-tie, broken towards the cheaper pipeline.
+* **Router negative result.** Our router does not beat the best fixed pipeline. It is trained on only 1,000 queries
+  whose per-query scores rest on one judged passage each, so the regression targets are noisy, and its features
+  are cheap query and score statistics. Richer features (e.g. post-retrieval QPP on several runs) might close part
+  of the oracle gap; we did not test this.
 * **Small test sets.** DL19 and DL20 have 43 and 54 queries, so small differences (a few hundredths of nDCG@10) are
   often not significant; we report paired t-test p-values in Section 6.6.
 * **Dev vs DL disagree** on whether expansion helps dense retrieval (Section 6.2), so choices made on dev may not be

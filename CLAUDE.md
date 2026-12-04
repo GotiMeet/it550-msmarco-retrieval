@@ -145,9 +145,15 @@ BM25+query2doc (GPT-3.5) DL19 ~0.66. If our baseline is far off, stop and debug 
 
 ## Status (update after every task)
 - [x] 00 setup/data   - [x] 01 sparse (run 3: q2d, qe1-qe3)   - [x] 02a vectors   - [x] 02b dense (rerun with irp-qe done)
-- [x] 03 expansion (interactive run -> dataset irp-qe)    - [x] 03b LoRA+QLoRA (Poojan)   - [x] 04 fusion+CE scores (04b not run)   - [ ] 05 combine/router/eval   - [ ] report
+- [x] 03 expansion (interactive run -> dataset irp-qe)    - [x] 03b LoRA+QLoRA (Poojan)   - [x] 04 fusion+CE scores   - [x] 04b CE fine-tune   - [x] 05 combine/router/eval (final run 3)   - [x] report (v2)
+- [ ] presentation 2026-12-05 (deck = claude.ai artifact; prep notes ../IT550_presentation_prep.md, outside the repo)
 
 ## Log (newest first; date, what was done, result, next step)
+- 2026-12-05: Pulled Poojan's final commits (73da9e5, d2b6efe): 01/02b with qeft/qeft4, 04 run 2, 04b, final 05
+  (576 pipelines), report v2; checked against RESULTS.md 7b/7c, consistent. Final: best fixed (dev)
+  rrf(bge,bm25+qeft4)>ce .750 (1,646 ms); recommended rrf(bge,rm3)>ce .748 (344 ms, p=.20); router .744; oracle .810.
+  Small open points for Poojan: README links the v1 report PDF; report 6.4 says fusion R@100 "up to 0.947" (table
+  max .9417). Made the 18-slide presentation deck (claude.ai artifact) and a study guide with viva Q&A and code map.
 - 2026-12-04: 05 v1 done (929 s, 216 pipelines). Best fixed (dev) rrf(bge,rm3)>ce: DL19+20 nDCG@10 .748 at 342 ms;
   best on DL rrf(bge+qe2,splade) .770 (p=.065 vs best fixed); router .744 (p=.30, 2.6x cost), oracle .808.
   Recorded RESULTS.md 7a + raw/05_*_run1.*. Poojan's report commits f574ebc, 3586176 are on origin.

@@ -1,0 +1,4 @@
+model,lr,train_min,dev MRR@10 (BM25 top-100 reranked),final loss
+pretrained,0.0,0.0,0.3839,
+fine-tuned,2e-06,1.8,0.3847,0.3176
+fine-tuned,7e-06,1.8,0.369,0.2636

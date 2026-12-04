@@ -1,0 +1,5 @@
+router,dev MRR@10,dev nDCG@10,dev mean cost ms,dev choices
+router-ridge+dense,0.4153,0.4794,1318.5,"{'rrf(bge,rm3)>ce': 110, 'rrf(bge,bm25+qeft4)>ce': 104, 'splade': 76, 'rrf(bge+qe2,splade)': 7, 'bm25': 3}"
+router-ridge,0.4110,0.4742,1319.6,"{'rrf(bge,bm25+qeft4)>ce': 134, 'rrf(bge,rm3)>ce': 115, 'splade': 41, 'rrf(bge+qe2,splade)': 7, 'bm25': 3}"
+router-gbt,0.3921,0.4568,1451.3,"{'splade': 94, 'rrf(bge,bm25+qeft4)>ce': 92, 'rrf(bge,rm3)>ce': 80, 'rrf(bge+qe2,splade)': 31, 'bm25': 3}"
+router-gbt+dense,0.3894,0.4571,1493.5,"{'splade': 100, 'rrf(bge,rm3)>ce': 78, 'rrf(bge,bm25+qeft4)>ce': 74, 'rrf(bge+qe2,splade)': 45, 'bm25': 3}"

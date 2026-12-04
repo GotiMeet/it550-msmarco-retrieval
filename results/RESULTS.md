@@ -312,7 +312,26 @@ Notebooks: `satanipoojan123/03b-llm-lora` (v2), `satanipoojan123/03b-llm-qlora` 
   unit of volume).
 * Retrieval quality of qeft / qeft4: BM25 in step 4d (no better than prompting; LoRA = QLoRA); BGE in step 4e (hurts, also on DL).
 
-### 6b. Cross-encoder fine-tuning (notebook 04b): not run yet (optional)
+### 6b. Cross-encoder fine-tuning (notebook 04b, run 1, 2026-12-04)
+Kaggle `satanipoojan123/04b-ce-finetune`, interactive session on GPU T4 x2 (the commit sat in the GPU queue), saved as
+Version 2 with its output. MiniLM-L6 cross-encoder (`cross-encoder/ms-marco-MiniLM-L-6-v2`), full fine-tuning in fp16
+AMP on 10,000 MS MARCO train queries = 49,995 pairs (1 relevant passage + 4 hard negatives from BM25 ranks 21-100),
+batch 32, 1 epoch, AdamW. Selection: rerank dev's BM25 top-100 with each model. Then the selected model scored the whole
+04 pool (592,388 pairs, 227 s) -> `ce/scores_finetuned.tsv`. Raw: `raw/04b_ce_grid_dev_run1.csv`, `raw/04b_settings_run1.json`.
+
+| Model | lr | training time | dev MRR@10 (BM25 top-100 reranked) | final loss |
+|---|---|---|---|---|
+| pretrained | - | - | 0.3839 | - |
+| fine-tuned | **2e-6** (selected) | 1.8 min | **0.3847** | 0.318 |
+| fine-tuned | 7e-6 | 1.8 min | 0.3690 | 0.264 |
+
+**Findings:**
+* Fine-tuning on more MS MARCO train data gives essentially nothing (+0.0008 MRR@10 at lr 2e-6) and the larger learning
+  rate hurts (-0.015) although its training loss is lower: the pretrained model was already trained on MS MARCO, so
+  extra training on the same distribution mostly over-fits. This matches lab 12's experience with small learning rates.
+* Scoring cost is the same as the pretrained model (same architecture): ~0.38 ms per pair on one T4.
+* In the full 05 run (7c) the fine-tuned reranker gains a little on MS MARCO dev but **loses about 0.02 nDCG@10 on
+  DL19/DL20** for every candidate list.
 
 ## Step 7: All combinations, best fixed pipeline, router, final test (notebook 05)
 
@@ -367,4 +386,88 @@ Gradient-boosted trees did worse (0.39).
   with GPT-3.5 hurts BGE on nearly every query type on MS MARCO, most on "define"/"definition" (-0.11). The best
   fixed pipeline's gain over BM25 is largest for short queries (1-3 words: +0.276; 7+ words: +0.205).
 
-### 7b. Final run (pending): with qeft/qeft4 (01, 02b, 04 re-runs) and possibly the fine-tuned reranker (04b)
+### 7b. Final run: with qeft/qeft4 (01 v4, 02b run 3, 04 run 2), pretrained cross-encoder (2026-12-04)
+Kaggle `satanipoojan123/05-combine-router-eval` Version 1, CPU, 19.5 min. Inputs: irp-base, irp-qe, both 03b outputs,
+01_sparse (Meet), 02b_dense and 04_fusion_rerank v2 (Poojan), plus Meet's 04 v1 so that its measured reranking cost
+(45.9 ms per 100 pairs) is used. 16 first-stage runs + 176 fusions = 192 candidate lists, each with and without
+reranking = 384 pipelines on 4 query sets. Raw: `raw/05_*_run2.*`. The single-system tables (RQ1-RQ4) are identical to
+steps 1-5 (same runs), so only the new parts are listed here.
+
+**Dev leaderboard (top 5 of 384, by MRR@10):**
+
+| Pipeline | dev MRR@10 | dev nDCG@10 | cost ms |
+|---|---|---|---|
+| rrf(bge, bm25+qeft4) > ce | **0.4177** | 0.4844 | 1,646 |
+| rrf(bge, rm3) > ce | 0.4174 | 0.4835 | 344 |
+| rrf(bge+qe2, rm3) > ce | 0.4173 | 0.4835 | 1,170 |
+| rrf(bm25+qe2, splade, bge+qe2) > ce | 0.4171 | 0.4819 | 2,947 |
+| rrf(bm25+qe3, splade, bge+qeft) > ce | 0.4171 | 0.4818 | 3,786 |
+
+**Family winners on dev, then the final test (DL19 + DL20 = 97 queries; p = paired t-test vs best fixed on nDCG@10):**
+
+| System (chosen on dev) | DL19 nDCG@10 | DL20 nDCG@10 | both | p vs best fixed | win/tie/loss | cost ms |
+|---|---|---|---|---|---|---|
+| BM25 (baseline) | 0.4973 | 0.4876 | 0.4919 | 1.8e-16 | 14/0/83 | 222 |
+| best without LLM or CE: SPLADE++ | 0.7308 | 0.7197 | 0.7246 | 0.002 | 32/9/56 | 1,304 |
+| best with CE, no LLM: rrf(bge, rm3) > ce | 0.7506 | 0.7455 | 0.7478 | 0.20 | 3/89/5 | 344 |
+| best with LLM, no CE: rrf(bge+qe2, splade) | **0.7759** | **0.7650** | **0.7698** | 0.093 | 49/8/40 | 2,147 |
+| **best fixed (dev): rrf(bge, bm25+qeft4) > ce** | 0.7516 | 0.7480 | 0.7496 | - | - | 1,646 |
+| router (ridge + dense features) | 0.7446 | 0.7436 | 0.7440 | 0.21 | 11/69/17 | 1,363 |
+| oracle over the 5 router candidates (upper bound) | 0.8047 | 0.8134 | 0.8095 | 2.1e-8 | 60/37/0 | 1,266 |
+
+**Router:** candidates as in 7a plus the new best fixed. Ridge + dense features again best on dev (MRR@10 0.4153 vs
+0.4177 for the best fixed; dev oracle 0.5416); on dev it picks rrf(bge, rm3) > ce 110x, rrf(bge, bm25+qeft4) > ce 104x,
+SPLADE 76x, rrf(bge+qe2, splade) 7x, BM25 3x. Gradient-boosted trees again worse (0.39).
+
+**Findings (final):**
+* The dev winner changed to rrf(bge, bm25+qeft4) > ce, but only by 0.0003 MRR@10 over rrf(bge, rm3) > ce, and on DL the
+  two are tied (0.750 vs 0.748, p = 0.20, same nDCG@10 on 89 of 97 queries). The fine-tuned expansion therefore adds ~1.3 s per
+  query for no measurable gain: **rrf(bge, rm3) > ce stays the recommended fixed pipeline** (same quality, 5x cheaper).
+* All conclusions of 7a hold: the LLM-expanded fusion without reranking is best on DL (0.770, p = 0.09 vs best fixed,
+  not significant); the router does not beat the best fixed pipeline (0.744, p = 0.21) although the oracle shows
+  +0.06 headroom; gains by query type are the same as in 7a (raw/05_gains_by_query_type_run2.csv adds bge+qeft vs bge:
+  the fine-tuned expansion hurts BGE on 16 of 17 query groups).
+* The fine-tuned cross-encoder (6b) is not in this run; see 7c for the run with it.
+
+### 7c. Final run with both rerankers: pretrained (`>ce`) and fine-tuned (`>ceft`, from 04b) (2026-12-05)
+Kaggle `satanipoojan123/05-combine-router-eval` Version 2, CPU, 21.5 min. Inputs as 7b plus the 04b output
+(`ce/scores_finetuned.tsv`). 192 candidate lists x {none, ce, ceft} = 576 pipelines. Raw: `raw/05_*_run3.*`.
+Single-retriever, expansion and fusion tables are unchanged; only reranking and the dev choices change.
+
+**Pretrained vs fine-tuned reranker (nDCG@10; dev MRR@10):**
+
+| Candidate list | dev MRR@10 ce -> ceft | DL19 ce -> ceft | DL20 ce -> ceft |
+|---|---|---|---|
+| bm25 | 0.3845 -> 0.3866 | 0.7315 -> 0.7259 | 0.6793 -> 0.6710 |
+| bge | 0.4147 -> 0.4206 | 0.7463 -> 0.7265 | 0.7449 -> 0.7269 |
+| splade | 0.4154 -> 0.4192 | 0.7495 -> 0.7299 | 0.7439 -> 0.7260 |
+| rrf(bge, splade) | 0.4154 -> 0.4192 | 0.7481 -> 0.7297 | 0.7435 -> 0.7260 |
+
+**Dev leaderboard:** all top 25 of 576 now use `>ceft` (best rrf(bge+qe2, rm3) > ceft, MRR@10 0.4226; the cheap
+rrf(bge, bm25) > ceft 0.4219 and bge > ceft 0.4206 at 63 ms).
+
+**Final test (DL19 + DL20; p vs the new best fixed):**
+
+| System (chosen on dev) | DL19 nDCG@10 | DL20 nDCG@10 | both | p vs best fixed | win/tie/loss | cost ms |
+|---|---|---|---|---|---|---|
+| BM25 (baseline) | 0.4973 | 0.4876 | 0.4919 | 2.2e-16 | 14/0/83 | 222 |
+| best without LLM or CE: SPLADE++ | 0.7308 | 0.7197 | 0.7246 | 0.036 | 35/10/52 | 1,304 |
+| best with CE, no LLM: rrf(bge, bm25) > ceft | 0.7325 | 0.7307 | 0.7315 | 0.011 | 6/65/26 | 285 |
+| best with LLM, no CE: rrf(bge+qe2, splade) | **0.7759** | **0.7650** | **0.7698** | 0.043 | 52/9/36 | 2,147 |
+| **best fixed (dev): rrf(bge+qe2, rm3) > ceft** | 0.7542 | 0.7408 | 0.7468 | - | - | 1,170 |
+| router (ridge) | 0.7322 | 0.7223 | 0.7267 | 0.021 | 18/47/32 | 1,156 |
+| oracle over the 5 router candidates (upper bound) | 0.8041 | 0.8165 | 0.8110 | 6.0e-10 | 63/34/0 | 1,270 |
+
+**Findings:**
+* **Fine-tuning the reranker on more MS MARCO train data helps on MS MARCO and hurts on TREC DL.** On dev, `>ceft`
+  beats `>ce` for every list (+0.002 to +0.006 MRR@10) so every dev winner switches to it; on DL19/DL20 it loses
+  0.006-0.020 nDCG@10 for every list. Dev (sparse labels, one relevant passage, same distribution as training) rewards
+  putting that one passage first; DL (deep graded judgments) rewards the whole top 10; our explanation (not tested) is that the extra in-domain
+  training makes the model more confident on the MS MARCO style of relevance at the cost of the broader ranking.
+  A clear case of the dev-vs-test gap that runs through this project (also steps 4a, 4c, 7a).
+* With `>ceft` the dev-chosen best fixed pipeline scores 0.747 on DL, slightly *below* 7b's 0.750 (pretrained
+  reranker), and the router falls to 0.727, now significantly worse than the best fixed (p = 0.02).
+* The best DL system is still the LLM-expanded fusion rrf(bge+qe2, splade) without reranking (0.770; now p = 0.04 vs
+  the best fixed). The oracle (0.811) shows the per-query headroom is unchanged.
+* For the report, 7b (pretrained reranker) is the main final result; 7c is the fine-tuning ablation.
+
